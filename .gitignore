@@ -1,106 +1,35 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
 build/
-develop-eggs/
 dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-pip-log.txt
-pip-delete-this-directory.txt
 
-# Virtual Environments
-venv/
-ENV/
-env/
-.venv
+# Local / Vercel
+.vercel/
+.env
+.env.local
+.env.*.local
 
-# IDE & Editors
+# Debug / Logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
 .vscode/
 .idea/
-*.swp
-*.swo
-*~
-.DS_Store
-.project
-.pydevproject
-.settings/
-*.sublime-project
-*.sublime-workspace
-.history/
-.vim/
+*.tsbuildinfo
+next-env.d.ts
 
-# Testing
-.pytest_cache/
-.coverage
-.coverage.*
-htmlcov/
-.tox/
-.hypothesis/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-*.ipynb
-
-# Flask
-instance/
-.webassets-cache
-
-# Environment
-.env
-.env.local
-.env.*.local
-
-# OS
-Thumbs.db
-.DS_Store
-desktop.ini
-
-# Temporary Files
-*.tmp
-*.temp
-temp_*.txt
-*_backup.*
-*.orig
-
-# Development
-*.log
-debug.log
-npm-debug.log*
-
-# Local data (optional - if you want to exclude downloaded market data)
-# data/downloads/
-
-# Archive folder - old MVP files and documentation
+# Legacy / local env
+.conda/
 archive/
-
-# Old folders
-examples/
-data/
-
-# Render
-.render/
-build/
-
-# Python
-*.pyc
-__pycache__/
-
-# Environment
-.env
-.env.local
-.env.*.local
+.shared/

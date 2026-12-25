@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Mercury / Swiss Fintech Design System Tokens */
+:root {
+  --surface-bg: #f7f8fa;
+  --surface-card: #ffffff;
+  --surface-subtle: #f0f2f6;
+  --border-subtle: #e4e7ec;
+  --slider-track: #d0d5dd;
+  --text-primary: #0c111d;
+  --text-secondary: #475467;
+  --text-muted: #667085;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --gain: #0d9488;
+  --loss: #d92d20;
+}
+
+.dark {
+  --surface-bg: #0b0e14;
+  --surface-card: #121620;
+  --surface-subtle: #1a202e;
+  --border-subtle: #232b3b;
+  --slider-track: #323d52;
+  --text-primary: #f2f4f7;
+  --text-secondary: #98a2b3;
+  --text-muted: #667085;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --gain: #2dd4bf;
+  --loss: #f97066;
+}
+
+html,
+body {
+  background-color: var(--surface-bg);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tactile range slider with live filled track visible in both light and dark modes */
+input[type="range"].weight-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--slider-color, var(--accent)) 0%,
+    var(--slider-color, var(--accent)) var(--slider-pct, 0%),
+    var(--slider-track) var(--slider-pct, 0%),
+    var(--slider-track) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].weight-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--slider-color, var(--accent));
+  border: 2px solid var(--surface-card);
+  box-shadow: 0 1px 4px rgba(12, 17, 29, 0.28);
+  transition: transform 0.12s ease;
+}
+
+input[type="range"].weight-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type="range"].weight-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--slider-color, var(--accent));
+  border: 2px solid var(--surface-card);
+  box-shadow: 0 1px 4px rgba(12, 17, 29, 0.28);
+  transition: transform 0.12s ease;
+}
+
+/* Hide number input spinners */
+input[type="number"].no-spinner::-webkit-inner-spin-button,
+input[type="number"].no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"].no-spinner {
+  -moz-appearance: textfield;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

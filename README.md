@@ -1,164 +1,27 @@
 # PortfolioLab
 
-A Flask-based web application for backtesting investment portfolios with real market data, multiple strategies, and interactive visualizations.
+A modern visual portfolio builder, backtester, MPT optimizer, and Monte Carlo risk simulator built with **Next.js, TypeScript, and Tailwind CSS** — designed for instant zero-sleep hosting on **Vercel**.
 
-🌐 **Live Demo**: [https://portfoiliolab.onrender.com](https://portfoiliolab.onrender.com)
+## Highlights
 
-## Quick Start
+- **Visual Portfolio Builder**: Search any stock or ETF ticker, add holdings with one click, and drag smooth allocation sliders — no raw JSON or complex forms.
+- **Instant Client-Side Quant Engine**: Equity curves, S&P 500 (SPY) benchmark comparison, drawdowns, CAGR, Sharpe/Sortino ratios, and asset breakdowns recalculate in real time as you adjust weights.
+- **Modern Portfolio Theory (MPT) Optimizer**: Compute Max Sharpe and Minimum Variance weights, inspect the Efficient Frontier & correlation matrix, and apply optimal weights to your sliders with one click.
+- **Monte Carlo Risk Forecast**: Project 500–2,500 correlated paths 1–5 years ahead with a 10th–90th percentile wealth cone, probability of profit, and 95% Value at Risk (VaR/CVaR).
+- **Strategy Comparison**: Side-by-side comparison of your Quarterly Rebalanced portfolio, Buy & Hold, Equal Weight, Momentum (20/50 MA), RSI Mean Reversion, and S&P 500.
+- **Zero-Sleep Vercel Deployment**: Built with Next.js App Router + edge-cached Yahoo Finance API routes (`/api/market-data` and `/api/search`).
 
-### Local Development
-
-```bash
-# Install dependencies
-pip install -r requirements.txt
-
-# Run the Flask app
-python app.py
-```
-
-Visit `http://localhost:5000` to use the web interface.
-
-### Production Deployment (Render)
-
-This app is deployed on [Render](https://render.com) with automatic deployments from GitHub.
-
-#### One-Click Deploy
-
-1. Fork this repository
-2. Go to [Render Dashboard](https://dashboard.render.com)
-3. Click **New +** → **Web Service**
-4. Connect your GitHub repository
-5. Render will auto-detect the configuration from `render.yaml`
-6. Click **Create Web Service**
-
-#### Manual Configuration
-
-If `render.yaml` isn't detected, configure manually:
-
-| Setting | Value |
-|---------|-------|
-| **Name** | portfoiliolab |
-| **Runtime** | Python |
-| **Build Command** | `pip install -r requirements.txt` |
-| **Start Command** | `gunicorn app:app --workers 2 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT` |
-| **Python Version** | 3.12.7 |
-
-## Features
-
-- 📊 **Real Market Data**: Fetch live stock prices from Yahoo Finance
-- 🎯 **7 Trading Strategies**: Buy & Hold, Balanced, Momentum, Rebalance, RSI, MACD, Bollinger
-- 📈 **Interactive Charts**: Visualize equity curves with Chart.js
-- 📱 **Mobile Responsive**: Clean, modern UI that works on all devices
-- ⚡ **Quick Compare**: Side-by-side strategy comparison
-- 🔧 **Portfolio Optimization**: Modern Portfolio Theory (MPT)
-- 🎲 **Monte Carlo Simulation**: Risk analysis with 1000+ scenarios
-- 📉 **Performance Metrics**: Returns, Max Drawdown, Sharpe Ratio, VaR/CVaR
-
-## Project Structure
-
-```
-portfoiliolab/
-├── app.py                     # Flask application and API endpoints
-├── requirements.txt           # Python dependencies
-├── Procfile                   # Render deployment configuration
-├── runtime.txt                # Python version specification
-├── render.yaml                # Render infrastructure as code
-├── README.md                  # This file
-│
-├── src/                       # Core backtesting engine
-│   ├── __init__.py
-│   ├── assets.py              # Asset/PriceData dataclasses
-│   ├── backtester.py          # Portfolio, Backtester, Comparator
-│   ├── data_generator.py      # Sample data generation
-│   └── strategies.py          # All 7 trading strategies
-│
-├── real_data.py               # Yahoo Finance integration
-├── portfolio_optimizer.py     # Modern Portfolio Theory
-├── monte_carlo.py             # Monte Carlo simulation
-│
-├── templates/
-│   └── index.html             # Main web interface
-│
-├── static/
-│   ├── style.css              # Responsive CSS (Material 3)
-│   ├── app.js                 # Frontend JavaScript
-│   └── collapsible.js         # UI interactions
-│
-└── test_strategies.py         # Comprehensive test suite
-```
-
-## API Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/` | GET | Web interface |
-| `/api/strategies` | GET | List available strategies |
-| `/api/symbols-autocomplete` | GET | Symbol search |
-| `/api/backtest` | POST | Run single backtest |
-| `/api/compare` | POST | Compare multiple strategies |
-| `/api/optimize-portfolio` | POST | MPT optimization |
-| `/api/efficient-frontier` | POST | Efficient frontier |
-| `/api/monte-carlo` | POST | Monte Carlo simulation |
-| `/api/rolling-metrics` | POST | Rolling Sharpe/volatility |
-
-## Available Strategies
-
-| Strategy | Description | Parameters |
-|----------|-------------|------------|
-| **Buy & Hold** | Single asset buy and hold | symbol, allocation |
-| **Balanced Portfolio** | Static multi-asset allocation | allocations dict |
-| **Momentum** | Moving average crossover | short_window, long_window |
-| **Rebalance** | Periodic rebalancing | allocations, frequency |
-| **RSI Oversold** | RSI-based mean reversion | symbol, rsi_period, oversold_level |
-| **MACD** | MACD crossover signals | symbol, fast, slow, signal |
-| **Bollinger Bands** | Band-based mean reversion | symbol, period, num_std |
-
-## Testing
+## Local Development
 
 ```bash
-# Run all tests
-pytest test_strategies.py -v
-
-# Run with coverage
-pytest test_strategies.py --cov=src
-
-# Run specific test class
-pytest test_strategies.py::TestBuyAndHold -v
+npm install
+npm run dev
 ```
 
-## Technology Stack
+Open [http://localhost:3000](http://localhost:3000).
 
-- **Backend**: Flask 3.0+, Python 3.12
-- **Data Source**: Yahoo Finance (yfinance)
-- **Financial Libraries**: numpy, scipy
-- **Frontend**: Vanilla JavaScript, Chart.js
-- **Styling**: Custom CSS (Material 3 design)
-- **Deployment**: Render (Gunicorn WSGI server)
+## Deploy to Vercel
 
-## Known Limitations
-
-- No transaction costs or slippage modeling
-- No dividend reinvestment
-- Simple daily execution (no intraday trading)
-- Requires internet connection for market data
-- Rate limited by Yahoo Finance API
-- Free tier spins down after 15 minutes of inactivity
-
-## Future Enhancements
-
-- [x] RSI, MACD, Bollinger Bands strategies
-- [x] Monte Carlo simulations
-- [x] Portfolio optimization (MPT)
-- [ ] Transaction cost modeling
-- [ ] Parameter optimization tools
-- [ ] Export results to CSV/PDF
-- [ ] Multi-currency support
-- [ ] WebSocket for real-time updates
-
-## License
-
-MIT License - See [LICENSE](LICENSE) file for details.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+1. Push this repository to GitHub.
+2. Import the repository at [vercel.com/new](https://vercel.com/new).
+3. Vercel automatically detects Next.js from `vercel.json` — click **Deploy** (no environment variables required).
