@@ -11,6 +11,7 @@ import {
   GitDiff,
   Moon,
   Sliders,
+  Sparkle,
   Sun,
   Trash,
   TrendUp,
@@ -45,6 +46,7 @@ type ActiveTab = "overview" | "analytics" | "optimize" | "montecarlo" | "compare
 
 const STORAGE_KEY = "portfoliolab_saved_v2";
 const THEME_KEY = "portfoliolab_theme";
+const INTRO_DISMISSED_KEY = "portfoliolab_intro_dismissed_v1";
 
 function buildHoldingsFromPreset(presetId: string): Holding[] {
   const preset =
@@ -87,6 +89,7 @@ export function PortfolioWorkbench() {
   const [isSavedOpen, setIsSavedOpen] = useState<boolean>(false);
   const [saveName, setSaveName] = useState<string>("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showIntro, setShowIntro] = useState<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -112,6 +115,10 @@ export function PortfolioWorkbench() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) setSavedPortfolios(parsed);
+      }
+      const introDismissed = localStorage.getItem(INTRO_DISMISSED_KEY);
+      if (introDismissed !== "true") {
+        setShowIntro(true);
       }
     } catch {
       // ignore corrupted storage
@@ -420,6 +427,15 @@ export function PortfolioWorkbench() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   };
 
+  const handleDismissIntro = () => {
+    setShowIntro(false);
+    try {
+      localStorage.setItem(INTRO_DISMISSED_KEY, "true");
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const TABS: Array<{
     id: ActiveTab;
     label: string;
@@ -532,6 +548,92 @@ export function PortfolioWorkbench() {
             <span>{fetchError}</span>
           </div>
         )}
+
+        {/* Dismissible First-Visit Welcome Banner */}
+        <AnimatePresence initial={false}>
+          {showIntro && (
+            <motion.section
+              aria-label="Welcome to PortfolioLab"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="mb-6 overflow-hidden"
+            >
+              <div className="surface-card relative rounded-2xl px-5 py-4 sm:px-6 sm:py-5 overflow-hidden bg-gradient-to-r from-blue-50/70 via-white to-white dark:from-blue-950/30 dark:via-[#111622] dark:to-[#111622]">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pr-7">
+                  <div className="space-y-1 max-w-2xl">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                      <Sparkle size={12} weight="fill" />
+                      <span>Interactive portfolio workbench</span>
+                    </div>
+                    <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                      Build, backtest, and stress-test ETF &amp; stock
+                      portfolios with live market data.
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Drag allocation sliders on the left to compare against the
+                      S&amp;P 500, find mathematically optimal weights, or
+                      project future outcomes — no account needed.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleApplyPreset("classic-60-40");
+                        setActiveTab("overview");
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#1a2234] text-slate-700 dark:text-slate-200 border border-[var(--border-subtle)] hover:border-blue-500/40 hover:text-blue-700 dark:hover:text-blue-300 shadow-2xs transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <Sparkle
+                        size={13}
+                        weight="duotone"
+                        className="text-blue-600 dark:text-blue-400"
+                      />
+                      Try Classic 60/40
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("optimize")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#1a2234] text-slate-700 dark:text-slate-200 border border-[var(--border-subtle)] hover:border-blue-500/40 hover:text-blue-700 dark:hover:text-blue-300 shadow-2xs transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <Sliders
+                        size={13}
+                        weight="duotone"
+                        className="text-blue-600 dark:text-blue-400"
+                      />
+                      Optimize weights
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMcHorizon(5);
+                        setActiveTab("montecarlo");
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <Waves size={13} weight="bold" />
+                      Run 5Y forecast
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDismissIntro}
+                  aria-label="Dismiss welcome banner"
+                  className="absolute top-3.5 right-3.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {/* Quiet Portfolio Context Bar */}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
