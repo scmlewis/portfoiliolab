@@ -263,22 +263,24 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
           </div>
 
           <div className="overflow-x-auto -mx-2 px-2">
-            <table className="w-full text-[11px] border-separate border-spacing-[4px]">
+            <table className="w-full text-[11px] border-separate border-spacing-[2px]">
               <thead>
                 <tr className="text-slate-400 dark:text-slate-500">
-                  <th className="py-1.5 px-2 text-left font-semibold">Year</th>
+                  <th className="py-1.5 px-1.5 text-left font-semibold whitespace-nowrap">
+                    Year
+                  </th>
                   {MONTH_LABELS.map((m) => (
                     <th
                       key={m}
-                      className="py-1.5 px-1 text-center font-semibold"
+                      className="py-1.5 px-0.5 text-center font-semibold"
                     >
                       {m}
                     </th>
                   ))}
-                  <th className="py-1.5 px-2.5 text-right font-bold text-slate-700 dark:text-slate-200">
+                  <th className="py-1.5 px-1.5 text-right font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                     Annual
                   </th>
-                  <th className="py-1.5 px-2 text-right font-semibold">
+                  <th className="py-1.5 px-1.5 text-right font-semibold whitespace-nowrap">
                     S&amp;P 500
                   </th>
                 </tr>
@@ -286,7 +288,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
               <tbody>
                 {calendarReturns.map((row) => (
                   <tr key={row.year}>
-                    <td className="py-2 px-2 font-mono font-bold text-slate-900 dark:text-slate-50">
+                    <td className="py-2 px-1.5 font-mono font-bold text-slate-900 dark:text-slate-50 whitespace-nowrap">
                       {row.year}
                     </td>
                     {row.months.map((val, idx) => (
@@ -297,7 +299,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
                             ? `${MONTH_LABELS[idx]} ${row.year}: ${formatPct(val)}`
                             : `${MONTH_LABELS[idx]} ${row.year}: No data`
                         }
-                        className={`py-2 px-1 text-center font-mono tabular-nums rounded-lg transition-transform hover:scale-[1.04] ${getHeatmapCellStyle(
+                        className={`py-2 px-0.5 text-center font-mono tabular-nums rounded-md transition-transform hover:scale-[1.04] ${getHeatmapCellStyle(
                           val
                         )}`}
                       >
@@ -307,7 +309,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
                       </td>
                     ))}
                     <td
-                      className={`py-2 px-2.5 text-right font-mono tabular-nums font-bold ${
+                      className={`py-2 px-1.5 text-right font-mono tabular-nums font-bold whitespace-nowrap ${
                         row.annualPct >= 0
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-red-600 dark:text-red-400"
@@ -315,7 +317,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
                     >
                       {formatPct(row.annualPct)}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <td className="py-2 px-1.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                       {row.benchmarkAnnualPct !== undefined
                         ? formatPct(row.benchmarkAnnualPct)
                         : "—"}

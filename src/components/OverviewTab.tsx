@@ -463,7 +463,7 @@ export function OverviewTab({
               Individual asset performance over the selected window
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-subtle)] text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400">
+          <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-subtle)] text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400 shrink-0 whitespace-nowrap">
             {assetBreakdown.length}{" "}
             {assetBreakdown.length === 1 ? "asset" : "assets"}
           </span>

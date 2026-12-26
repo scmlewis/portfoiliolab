@@ -329,10 +329,23 @@ export function PortfolioWorkbench() {
     setHoldings((prev) => {
       const total = prev.reduce((s, h) => s + h.weight, 0);
       if (total <= 0) return prev;
-      return prev.map((h) => ({
+      const scaled = prev.map((h) => ({
         ...h,
         weight: Number(((h.weight / total) * 100).toFixed(1)),
       }));
+      const scaledSum = scaled.reduce((s, h) => s + h.weight, 0);
+      const diff = Number((100 - scaledSum).toFixed(1));
+      if (diff !== 0) {
+        const largestIdx = scaled.reduce(
+          (best, h, idx) => (h.weight > scaled[best].weight ? idx : best),
+          0
+        );
+        scaled[largestIdx] = {
+          ...scaled[largestIdx],
+          weight: Number((scaled[largestIdx].weight + diff).toFixed(1)),
+        };
+      }
+      return scaled;
     });
     showToast("Scaled allocation to 100%");
   }, [showToast]);
@@ -497,7 +510,7 @@ export function PortfolioWorkbench() {
               aria-label={
                 isDark ? "Switch to light mode" : "Switch to dark mode"
               }
-              className="w-8.5 h-8.5 rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[var(--surface-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="w-8.5 h-8.5 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               {isDark ? <Sun size={16} weight="duotone" /> : <Moon size={16} weight="duotone" />}
             </button>

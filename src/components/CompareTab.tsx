@@ -201,6 +201,7 @@ export function CompareTab({ items }: CompareTabProps) {
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={!hidden}
                 onClick={() => toggleSeries(item.id)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all active:scale-[0.98] cursor-pointer ${
                   hidden
