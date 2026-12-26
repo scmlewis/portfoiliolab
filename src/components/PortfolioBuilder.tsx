@@ -1,14 +1,16 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   CaretDown,
-  CaretUp,
+  Check,
   CheckCircle,
   MagnifyingGlass,
   Plus,
   Scales,
   SlidersHorizontal,
+  Sparkle,
   Trash,
   WarningCircle,
 } from "@phosphor-icons/react";
@@ -159,22 +161,24 @@ export function PortfolioBuilder({
     PORTFOLIO_PRESETS.find((p) => p.id === activePresetId)?.name ?? "Templates";
 
   return (
-    <aside className="rounded-2xl border border-[#e4e7ec] dark:border-[#232b3b] bg-white dark:bg-[#121620] divide-y divide-[#eef0f4] dark:divide-[#1e2636]">
+    <aside className="surface-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-visible">
       {/* Main Holdings Area */}
       <div className="p-5 space-y-5">
-        {/* Header with quiet Templates dropdown */}
+        {/* Header with Equalize & Templates */}
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-            Holdings
-          </h2>
+          <div>
+            <h2 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              Allocation
+            </h2>
+          </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onEqualize}
               disabled={holdings.length === 0}
-              title="Equalize all weights"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800/70 disabled:opacity-40 transition-colors cursor-pointer"
+              title="Split weights equally"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[var(--surface-subtle)] disabled:opacity-40 transition-all active:scale-[0.97] cursor-pointer"
             >
               <Scales size={13} />
               Equal
@@ -184,46 +188,84 @@ export function PortfolioBuilder({
               <button
                 type="button"
                 onClick={() => setIsTemplatesOpen((o) => !o)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-300 bg-slate-100/80 dark:bg-zinc-800/70 hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)] transition-all active:scale-[0.98] cursor-pointer"
               >
-                <span>{activePresetName}</span>
-                <CaretDown size={12} />
+                <Sparkle
+                  size={12}
+                  weight="fill"
+                  className="text-blue-600 dark:text-blue-400"
+                />
+                <span className="max-w-[110px] truncate">
+                  {activePresetName}
+                </span>
+                <CaretDown
+                  size={12}
+                  className={`transition-transform duration-150 ${
+                    isTemplatesOpen ? "rotate-180" : ""
+                  }`}
+                />
               </button>
 
-              {isTemplatesOpen && (
-                <div className="absolute right-0 z-30 mt-1.5 w-60 rounded-xl border border-[#e4e7ec] dark:border-[#232b3b] bg-white dark:bg-[#121620] shadow-lg py-1 overflow-hidden">
-                  <div className="px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                    Starter Portfolios
-                  </div>
-                  {PORTFOLIO_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        onApplyPreset(preset.id);
-                        setIsTemplatesOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 text-left hover:bg-[#f7f8fa] dark:hover:bg-[#1a202e] transition-colors cursor-pointer ${
-                        activePresetId === preset.id
-                          ? "bg-blue-50/70 dark:bg-blue-950/35"
-                          : ""
-                      }`}
-                    >
-                      <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
-                        {preset.name}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 leading-snug">
-                        {preset.tagline}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <AnimatePresence>
+                {isTemplatesOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                    transition={{ duration: 0.14 }}
+                    className="surface-elevated absolute right-0 z-30 mt-2 w-68 rounded-xl py-1.5 overflow-hidden"
+                  >
+                    <div className="px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      Starter portfolios
+                    </div>
+                    {PORTFOLIO_PRESETS.map((preset) => {
+                      const isSelected = activePresetId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            onApplyPreset(preset.id);
+                            setIsTemplatesOpen(false);
+                          }}
+                          className={`w-full px-3.5 py-2.5 text-left flex items-start justify-between gap-2 transition-colors cursor-pointer ${
+                            isSelected
+                              ? "bg-blue-50/75 dark:bg-blue-950/35"
+                              : "hover:bg-[var(--surface-subtle)]"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div
+                              className={`text-xs font-semibold ${
+                                isSelected
+                                  ? "text-blue-700 dark:text-blue-300"
+                                  : "text-slate-900 dark:text-slate-100"
+                              }`}
+                            >
+                              {preset.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                              {preset.tagline}
+                            </div>
+                          </div>
+                          {isSelected && (
+                            <Check
+                              size={14}
+                              weight="bold"
+                              className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </div>
 
-        {/* Clean Ticker Search */}
+        {/* Ticker Search */}
         <div ref={searchBoxRef} className="relative">
           <label htmlFor="ticker-search" className="sr-only">
             Add stock or ETF ticker
@@ -231,7 +273,7 @@ export function PortfolioBuilder({
           <div className="relative flex items-center">
             <MagnifyingGlass
               size={15}
-              className="absolute left-3.5 text-slate-400 dark:text-zinc-500 pointer-events-none"
+              className="absolute left-3.5 text-slate-400 dark:text-slate-500 pointer-events-none"
             />
             <input
               id="ticker-search"
@@ -251,117 +293,139 @@ export function PortfolioBuilder({
                   } else {
                     handleSelectSymbol(query.trim().toUpperCase());
                   }
+                } else if (e.key === "Escape") {
+                  setIsSearchOpen(false);
                 }
               }}
-              placeholder="Add stock or ETF..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-[#e4e7ec] dark:border-[#232b3b] bg-[#f7f8fa] dark:bg-[#0b0e14] text-[#0c111d] dark:text-[#f2f4f7] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-600 transition-all"
+              placeholder="Search ticker or ETF (e.g. VOO, AAPL)..."
+              className="w-full pl-9.5 pr-3.5 py-2.5 text-xs font-medium rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)] text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0d111a] focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
             />
           </div>
 
-          {isSearchOpen && (
-            <div className="absolute z-30 mt-1.5 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg overflow-hidden max-h-64 overflow-y-auto">
-              {!query.trim() && (
-                <div className="px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500 border-b border-slate-100 dark:border-zinc-800">
-                  Popular Assets
-                </div>
-              )}
-              {isSearching && (
-                <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-zinc-400">
-                  Searching tickers...
-                </div>
-              )}
-              {!isSearching && results.length === 0 && query.trim() && (
-                <button
-                  type="button"
-                  onClick={() => handleSelectSymbol(query.trim().toUpperCase())}
-                  className="w-full px-3 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center justify-between cursor-pointer"
-                >
-                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                    Add &ldquo;{query.trim().toUpperCase()}&rdquo;
-                  </span>
-                  <Plus size={15} className="text-emerald-600" />
-                </button>
-              )}
-              {results.map((item) => {
-                const added = existingSymbols.has(item.symbol);
-                return (
+          <AnimatePresence>
+            {isSearchOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                transition={{ duration: 0.12 }}
+                className="surface-elevated absolute z-30 mt-1.5 w-full rounded-xl overflow-hidden max-h-68 overflow-y-auto"
+              >
+                {!query.trim() && (
+                  <div className="px-3.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-b border-[var(--border-subtle)] bg-[var(--surface-bg)]/60">
+                    Popular ETFs &amp; stocks
+                  </div>
+                )}
+                {isSearching && (
+                  <div className="px-3.5 py-3 text-xs text-slate-500 dark:text-slate-400">
+                    Searching tickers...
+                  </div>
+                )}
+                {!isSearching && results.length === 0 && query.trim() && (
                   <button
-                    key={item.symbol}
                     type="button"
-                    disabled={added}
-                    onClick={() => handleSelectSymbol(item.symbol, item.name)}
-                    className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-zinc-800/80 disabled:opacity-45 flex items-center justify-between gap-2 border-b last:border-b-0 border-slate-100 dark:border-zinc-800/60 transition-colors cursor-pointer"
+                    onClick={() =>
+                      handleSelectSymbol(query.trim().toUpperCase())
+                    }
+                    className="w-full px-3.5 py-3 text-left text-xs hover:bg-[var(--surface-subtle)] flex items-center justify-between cursor-pointer"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-zinc-100">
-                          {item.symbol}
-                        </span>
-                        <span className="text-[10px] text-slate-400 dark:text-zinc-500">
-                          {item.category}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
-                        {item.name}
-                      </p>
-                    </div>
-                    {added ? (
-                      <span className="text-[11px] text-emerald-600 dark:text-emerald-400 shrink-0">
-                        Added
-                      </span>
-                    ) : (
-                      <Plus
-                        size={14}
-                        className="text-slate-400 dark:text-zinc-500 shrink-0"
-                      />
-                    )}
+                    <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                      Add &ldquo;{query.trim().toUpperCase()}&rdquo;
+                    </span>
+                    <Plus
+                      size={14}
+                      weight="bold"
+                      className="text-blue-600 dark:text-blue-400"
+                    />
                   </button>
-                );
-              })}
-            </div>
-          )}
+                )}
+                {results.map((item) => {
+                  const added = existingSymbols.has(item.symbol);
+                  return (
+                    <button
+                      key={item.symbol}
+                      type="button"
+                      disabled={added}
+                      onClick={() => handleSelectSymbol(item.symbol, item.name)}
+                      className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--surface-subtle)] disabled:opacity-45 flex items-center justify-between gap-2 border-b last:border-b-0 border-[var(--border-subtle)]/60 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
+                            {item.symbol}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--surface-subtle)] text-slate-500 dark:text-slate-400">
+                            {item.category}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {item.name}
+                        </p>
+                      </div>
+                      {added ? (
+                        <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                          Added
+                        </span>
+                      ) : (
+                        <span className="w-6 h-6 rounded-lg bg-[var(--surface-subtle)] flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
+                          <Plus size={13} weight="bold" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        {/* Quiet Stacked Allocation Bar */}
+        {/* Stacked Allocation Progress Bar */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
+            <div className="flex items-center gap-1.5">
               {isBalanced ? (
                 <CheckCircle
-                  size={14}
+                  size={15}
                   weight="fill"
-                  className="text-teal-600 dark:text-teal-400"
+                  className="text-emerald-600 dark:text-emerald-400"
                 />
               ) : (
                 <WarningCircle
-                  size={14}
+                  size={15}
                   weight="fill"
                   className="text-amber-500"
                 />
               )}
-              <span>Allocated</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">
+                Allocated
+              </span>
               <span
-                className={`font-mono font-semibold tabular-nums ${
+                className={`font-mono font-bold tabular-nums ${
                   isBalanced
-                    ? "text-slate-900 dark:text-zinc-100"
+                    ? "text-slate-900 dark:text-slate-50"
                     : "text-amber-600 dark:text-amber-400"
                 }`}
               >
                 {totalWeight.toFixed(0)}%
               </span>
             </div>
-            {!isBalanced && holdings.length > 0 && (
+
+            {!isBalanced && holdings.length > 0 ? (
               <button
                 type="button"
                 onClick={onNormalize}
-                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
               >
                 Auto-fit 100%
               </button>
+            ) : (
+              <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                {formatCurrency(initialCapital)}
+              </span>
             )}
           </div>
 
-          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden flex gap-0.5">
+          <div className="h-2 w-full rounded-full bg-[var(--surface-subtle)] overflow-hidden flex gap-[2px] p-[2px]">
             {holdings.map((h) => {
               const widthPct =
                 totalWeight > 0
@@ -382,255 +446,281 @@ export function PortfolioBuilder({
           </div>
         </div>
 
-        {/* Spacious Holdings Slider List */}
+        {/* Consumer-Grade Holdings Slider List */}
         {holdings.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 py-8 px-4 text-center">
-            <p className="text-sm font-medium text-slate-700 dark:text-zinc-300">
+          <div className="rounded-xl border border-dashed border-[var(--border-strong)] py-9 px-4 text-center bg-[var(--surface-bg)]/50">
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               No holdings yet
             </p>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-              Search a ticker above or choose a template.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Search a stock or ETF above, or pick a starter template.
             </p>
           </div>
         ) : (
-          <div className="space-y-4 pt-1">
-            {holdings.map((h) => (
-              <div key={h.symbol} className="space-y-2 group">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: h.color }}
-                    />
-                    <span className="font-mono text-sm font-semibold text-slate-900 dark:text-zinc-100 shrink-0">
-                      {h.symbol}
-                    </span>
-                    <span
-                      title={h.name}
-                      className="text-xs text-slate-400 dark:text-zinc-500 truncate"
-                    >
-                      {h.name}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <div className="relative flex items-center">
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step={1}
-                        aria-label={`${h.symbol} weight percentage`}
-                        value={Math.round(h.weight * 10) / 10}
-                        onChange={(e) => {
-                          const v = parseFloat(e.target.value);
-                          onWeightChange(
-                            h.symbol,
-                            Number.isFinite(v)
-                              ? Math.max(0, Math.min(100, v))
-                              : 0
-                          );
-                        }}
-                        className="no-spinner w-13 pr-4 pl-1.5 py-1 text-right font-mono text-xs font-semibold tabular-nums rounded-lg border border-transparent hover:border-[#d0d5dd] dark:hover:border-[#323d52] focus:border-blue-600 bg-[#f7f8fa] dark:bg-[#1a202e] text-[#0c111d] dark:text-[#f2f4f7] focus:outline-none transition-colors"
+          <div className="space-y-3 pt-0.5">
+            {holdings.map((h) => {
+              const effectiveShare =
+                totalWeight > 0 ? h.weight / totalWeight : 0;
+              const dollarValue = initialCapital * effectiveShare;
+              return (
+                <div
+                  key={h.symbol}
+                  className="group rounded-xl p-2.5 -mx-2.5 hover:bg-[var(--surface-bg)]/90 transition-colors space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-1 h-7 rounded-full shrink-0"
+                        style={{ backgroundColor: h.color }}
                       />
-                      <span className="absolute right-1.5 text-[11px] text-slate-400 pointer-events-none">
-                        %
-                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[13px] font-bold text-slate-900 dark:text-slate-50 shrink-0">
+                            {h.symbol}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                            {formatCurrency(dollarValue, true)}
+                          </span>
+                        </div>
+                        <p
+                          title={h.name}
+                          className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-tight mt-0.5"
+                        >
+                          {h.name}
+                        </p>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveHolding(h.symbol)}
-                      aria-label={`Remove ${h.symbol}`}
-                      className="p-1 rounded-lg text-slate-300 dark:text-zinc-600 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                    >
-                      <Trash size={14} />
-                    </button>
-                  </div>
-                </div>
 
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  aria-label={`${h.symbol} allocation slider`}
-                  value={h.weight}
-                  onChange={(e) =>
-                    onWeightChange(h.symbol, Number(e.target.value))
-                  }
-                  style={
-                    {
-                      "--slider-color": h.color,
-                      "--slider-pct": `${Math.min(100, Math.max(0, h.weight))}%`,
-                    } as React.CSSProperties
-                  }
-                  className="weight-slider w-full"
-                />
-              </div>
-            ))}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <div className="relative flex items-center">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          aria-label={`${h.symbol} weight percentage`}
+                          value={Math.round(h.weight * 10) / 10}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            onWeightChange(
+                              h.symbol,
+                              Number.isFinite(v)
+                                ? Math.max(0, Math.min(100, v))
+                                : 0
+                            );
+                          }}
+                          className="no-spinner w-14 pr-4.5 pl-2 py-1 text-right font-mono text-xs font-bold tabular-nums rounded-lg border border-[var(--border-subtle)] hover:border-[var(--border-strong)] focus:border-blue-500 bg-white dark:bg-[#0d111a] text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
+                        />
+                        <span className="absolute right-1.5 text-[10px] font-mono text-slate-400 pointer-events-none">
+                          %
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveHolding(h.symbol)}
+                        aria-label={`Remove ${h.symbol}`}
+                        className="p-1.5 rounded-lg text-slate-300 dark:text-slate-600 opacity-70 group-hover:opacity-100 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-all cursor-pointer"
+                      >
+                        <Trash size={13} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    aria-label={`${h.symbol} allocation slider`}
+                    value={h.weight}
+                    onChange={(e) =>
+                      onWeightChange(h.symbol, Number(e.target.value))
+                    }
+                    style={
+                      {
+                        "--slider-color": h.color,
+                        "--slider-pct": `${Math.min(100, Math.max(0, h.weight))}%`,
+                      } as React.CSSProperties
+                    }
+                    className="weight-slider w-full"
+                  />
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Collapsible Parameters Drawer (Capital, DCA, Rebalancing) */}
+      {/* Collapsible Investment Parameters Drawer */}
       <div>
         <button
           type="button"
           onClick={() => setIsParamsOpen((o) => !o)}
-          className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
+          aria-expanded={isParamsOpen}
+          className="w-full px-5 py-4 flex items-center justify-between gap-2 text-left hover:bg-[var(--surface-bg)]/60 transition-colors cursor-pointer rounded-b-2xl"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <SlidersHorizontal
-              size={15}
-              className="text-slate-400 dark:text-zinc-500 shrink-0"
-            />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-7 h-7 rounded-lg bg-[var(--surface-subtle)] flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
+              <SlidersHorizontal size={14} />
+            </span>
             <div className="min-w-0">
-              <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                Parameters
+              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                Investment settings
               </div>
-              <div className="text-[11px] font-mono text-slate-400 dark:text-zinc-500 truncate">
-                {formatCurrency(initialCapital, true)} |{" "}
+              <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                {formatCurrency(initialCapital, true)} ·{" "}
                 {monthlyContribution > 0
                   ? `+${formatCurrency(monthlyContribution)}/mo`
                   : "$0/mo"}{" "}
-                | {REBALANCE_SHORT[rebalance]}
+                · {REBALANCE_SHORT[rebalance]}
               </div>
             </div>
           </div>
-          {isParamsOpen ? (
-            <CaretUp size={14} className="text-slate-400 shrink-0" />
-          ) : (
-            <CaretDown size={14} className="text-slate-400 shrink-0" />
-          )}
+          <CaretDown
+            size={14}
+            className={`text-slate-400 shrink-0 transition-transform duration-200 ${
+              isParamsOpen ? "rotate-180" : ""
+            }`}
+          />
         </button>
 
-        {isParamsOpen && (
-          <div className="px-5 pb-5 pt-1 space-y-4">
-            {/* Starting Investment */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="initial-capital"
-                  className="text-xs text-slate-500 dark:text-zinc-400"
-                >
-                  Starting Investment
-                </label>
-                <div className="flex gap-1">
-                  {CAPITAL_PRESETS.map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => onInitialCapitalChange(amt)}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
-                        initialCapital === amt
-                          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold"
-                          : "text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
-                      }`}
+        <AnimatePresence initial={false}>
+          {isParamsOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="overflow-hidden"
+            >
+              <div className="px-5 pb-5 pt-1 space-y-4">
+                {/* Starting Investment */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="initial-capital"
+                      className="text-xs font-medium text-slate-600 dark:text-slate-300"
                     >
-                      ${amt / 1000}k
-                    </button>
-                  ))}
+                      Starting capital
+                    </label>
+                    <div className="flex gap-1">
+                      {CAPITAL_PRESETS.map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => onInitialCapitalChange(amt)}
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono transition-colors cursor-pointer ${
+                            initialCapital === amt
+                              ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold"
+                              : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-[var(--surface-subtle)]"
+                          }`}
+                        >
+                          ${amt / 1000}k
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="relative flex items-center">
+                    <span className="absolute left-3.5 text-xs font-mono text-slate-400">
+                      $
+                    </span>
+                    <input
+                      id="initial-capital"
+                      type="number"
+                      min={1000}
+                      step={1000}
+                      value={initialCapital}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 0) {
+                          onInitialCapitalChange(v);
+                        }
+                      }}
+                      className="no-spinner w-full pl-7 pr-3 py-2 font-mono text-sm font-semibold tabular-nums rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)] text-slate-900 dark:text-slate-50 focus:bg-white dark:focus:bg-[#0d111a] focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
+                    />
+                  </div>
+                </div>
+
+                {/* Monthly Deposit (DCA) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="monthly-dca"
+                      className="text-xs font-medium text-slate-600 dark:text-slate-300"
+                    >
+                      Monthly deposit (DCA)
+                    </label>
+                    <div className="flex gap-1">
+                      {DCA_PRESETS.map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => onMonthlyContributionChange(amt)}
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono transition-colors cursor-pointer ${
+                            monthlyContribution === amt
+                              ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold"
+                              : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-[var(--surface-subtle)]"
+                          }`}
+                        >
+                          {amt === 0
+                            ? "$0"
+                            : amt >= 1000
+                            ? `$${amt / 1000}k`
+                            : `$${amt}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="relative flex items-center">
+                    <span className="absolute left-3.5 text-xs font-mono text-slate-400">
+                      $
+                    </span>
+                    <input
+                      id="monthly-dca"
+                      type="number"
+                      min={0}
+                      step={100}
+                      value={monthlyContribution}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= 0) {
+                          onMonthlyContributionChange(v);
+                        }
+                      }}
+                      className="no-spinner w-full pl-7 pr-12 py-2 font-mono text-sm font-semibold tabular-nums rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)] text-slate-900 dark:text-slate-50 focus:bg-white dark:focus:bg-[#0d111a] focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
+                    />
+                    <span className="absolute right-3 text-xs text-slate-400 pointer-events-none">
+                      / mo
+                    </span>
+                  </div>
+                </div>
+
+                {/* Rebalancing */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Rebalancing schedule
+                  </label>
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
+                    {REBALANCE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => onRebalanceChange(opt.value)}
+                        className={`py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          rebalance === opt.value
+                            ? "bg-white dark:bg-[#1e2638] text-slate-900 dark:text-slate-50 shadow-xs"
+                            : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-              <div className="relative flex items-center">
-                <span className="absolute left-3 text-sm font-mono text-slate-400">
-                  $
-                </span>
-                <input
-                  id="initial-capital"
-                  type="number"
-                  min={1000}
-                  step={1000}
-                  value={initialCapital}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isFinite(v) && v >= 0) {
-                      onInitialCapitalChange(v);
-                    }
-                  }}
-                  className="no-spinner w-full pl-7 pr-3 py-2 font-mono text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-              </div>
-            </div>
-
-            {/* Monthly Deposit (DCA) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="monthly-dca"
-                  className="text-xs text-slate-500 dark:text-zinc-400"
-                >
-                  Monthly Deposit (DCA)
-                </label>
-                <div className="flex gap-1">
-                  {DCA_PRESETS.map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => onMonthlyContributionChange(amt)}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
-                        monthlyContribution === amt
-                          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold"
-                          : "text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
-                      }`}
-                    >
-                      {amt === 0
-                        ? "$0"
-                        : amt >= 1000
-                        ? `$${amt / 1000}k`
-                        : `$${amt}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="relative flex items-center">
-                <span className="absolute left-3 text-sm font-mono text-slate-400">
-                  $
-                </span>
-                <input
-                  id="monthly-dca"
-                  type="number"
-                  min={0}
-                  step={100}
-                  value={monthlyContribution}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isFinite(v) && v >= 0) {
-                      onMonthlyContributionChange(v);
-                    }
-                  }}
-                  className="no-spinner w-full pl-7 pr-12 py-2 font-mono text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-                <span className="absolute right-3 text-xs text-slate-400 pointer-events-none">
-                  / mo
-                </span>
-              </div>
-            </div>
-
-            {/* Rebalancing */}
-            <div className="space-y-1.5">
-              <label className="block text-xs text-slate-500 dark:text-zinc-400">
-                Rebalancing
-              </label>
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-zinc-950">
-                {REBALANCE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onRebalanceChange(opt.value)}
-                    className={`py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      rebalance === opt.value
-                        ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs"
-                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </aside>
   );

@@ -3,54 +3,115 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-sans-display), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-tabular), ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Mercury / Swiss Fintech Design System Tokens */
+/* Consumer Wealth Design System Tokens — Unified Cool-Slate Family */
 :root {
-  --surface-bg: #f7f8fa;
+  --surface-bg: #f6f7f9;
   --surface-card: #ffffff;
-  --surface-subtle: #f0f2f6;
-  --border-subtle: #e4e7ec;
-  --slider-track: #d0d5dd;
-  --text-primary: #0c111d;
-  --text-secondary: #475467;
-  --text-muted: #667085;
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --gain: #0d9488;
-  --loss: #d92d20;
+  --surface-subtle: #f1f3f6;
+  --surface-hover: #eaeef4;
+  --border-subtle: #e5e8ee;
+  --border-strong: #d3d9e4;
+  --slider-track: #d7dde7;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --gain: #059669;
+  --loss: #dc2626;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 16px -4px rgba(15, 23, 42, 0.04);
+  --card-shadow-elevated: 0 4px 12px -2px rgba(15, 23, 42, 0.07),
+    0 16px 32px -8px rgba(15, 23, 42, 0.08);
 }
 
 .dark {
-  --surface-bg: #0b0e14;
-  --surface-card: #121620;
-  --surface-subtle: #1a202e;
-  --border-subtle: #232b3b;
-  --slider-track: #323d52;
-  --text-primary: #f2f4f7;
-  --text-secondary: #98a2b3;
-  --text-muted: #667085;
+  --surface-bg: #090c12;
+  --surface-card: #111622;
+  --surface-subtle: #181f2e;
+  --surface-hover: #1f283b;
+  --border-subtle: #20293b;
+  --border-strong: #313e56;
+  --slider-track: #2b364c;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
   --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --gain: #2dd4bf;
-  --loss: #f97066;
+  --accent-hover: #60a5fa;
+  --gain: #34d399;
+  --loss: #f87171;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --card-shadow-elevated: 0 8px 28px -4px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 html,
 body {
   background-color: var(--surface-bg);
   color: var(--text-primary);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle top ambient atmosphere so the canvas feels crafted rather than sterile */
+.app-canvas {
+  background-image: radial-gradient(
+    ellipse 80% 340px at 50% -120px,
+    rgba(37, 99, 235, 0.055),
+    transparent 70%
+  );
+}
+
+.dark .app-canvas {
+  background-image: radial-gradient(
+    ellipse 80% 360px at 50% -120px,
+    rgba(59, 130, 246, 0.09),
+    transparent 70%
+  );
+}
+
+/* Elevated consumer card surface */
+.surface-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+}
+
+.surface-elevated {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow-elevated);
+}
+
+/* Crisp custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 
 /* Tactile range slider with live filled track visible in both light and dark modes */
 input[type="range"].weight-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 5px;
+  height: 6px;
   border-radius: 9999px;
   background: linear-gradient(
     to right,
@@ -61,32 +122,44 @@ input[type="range"].weight-slider {
   );
   outline: none;
   cursor: pointer;
+  transition: height 0.15s ease;
+}
+
+input[type="range"].weight-slider:focus-visible {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
 }
 
 input[type="range"].weight-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   border-radius: 9999px;
-  background: var(--slider-color, var(--accent));
-  border: 2px solid var(--surface-card);
-  box-shadow: 0 1px 4px rgba(12, 17, 29, 0.28);
-  transition: transform 0.12s ease;
+  background: var(--surface-card);
+  border: 3px solid var(--slider-color, var(--accent));
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.14s ease;
 }
 
 input[type="range"].weight-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
+  transform: scale(1.16);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
+}
+
+input[type="range"].weight-slider:active::-webkit-slider-thumb {
+  transform: scale(1.06);
 }
 
 input[type="range"].weight-slider::-moz-range-thumb {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   border-radius: 9999px;
-  background: var(--slider-color, var(--accent));
-  border: 2px solid var(--surface-card);
-  box-shadow: 0 1px 4px rgba(12, 17, 29, 0.28);
-  transition: transform 0.12s ease;
+  background: var(--surface-card);
+  border: 3px solid var(--slider-color, var(--accent));
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.14s ease;
 }
 
 /* Hide number input spinners */
@@ -97,6 +170,20 @@ input[type="number"].no-spinner::-webkit-outer-spin-button {
 }
 input[type="number"].no-spinner {
   -moz-appearance: textfield;
+}
+
+/* Subtle top loading bar animation */
+@keyframes shimmer-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.loading-shimmer-bar {
+  animation: shimmer-slide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

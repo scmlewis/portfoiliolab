@@ -1,13 +1,21 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   BookmarkSimple,
+  ChartBar,
+  ChartLineUp,
+  CheckCircle,
   FloppyDisk,
+  GitDiff,
   Moon,
+  Sliders,
   Sun,
   Trash,
   TrendUp,
+  WarningCircle,
+  Waves,
   X,
 } from "@phosphor-icons/react";
 import {
@@ -25,6 +33,7 @@ import {
 } from "@/lib/quant/backtester";
 import { runPortfolioOptimization } from "@/lib/quant/optimizer";
 import { runMonteCarloSimulation } from "@/lib/quant/monteCarlo";
+import { formatCurrency } from "@/lib/format";
 import { PortfolioBuilder } from "./PortfolioBuilder";
 import { OverviewTab } from "./OverviewTab";
 import { AnalyticsTab } from "./AnalyticsTab";
@@ -55,6 +64,8 @@ export function PortfolioWorkbench() {
   const [activePresetId, setActivePresetId] = useState<string | null>(
     "boglehead"
   );
+  const [activePortfolioName, setActivePortfolioName] =
+    useState<string>("Three-Fund Core");
   const [range, setRange] = useState<TimeRange>("3y");
   const [initialCapital, setInitialCapital] = useState<number>(100000);
   const [monthlyContribution, setMonthlyContribution] = useState<number>(0);
@@ -75,6 +86,17 @@ export function PortfolioWorkbench() {
   const [savedPortfolios, setSavedPortfolios] = useState<SavedPortfolio[]>([]);
   const [isSavedOpen, setIsSavedOpen] = useState<boolean>(false);
   const [saveName, setSaveName] = useState<string>("");
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const t = setTimeout(() => setToastMessage(null), 2600);
+    return () => clearTimeout(t);
+  }, [toastMessage]);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem(THEME_KEY);
@@ -247,6 +269,7 @@ export function PortfolioWorkbench() {
     const symbol = rawSymbol.trim().toUpperCase();
     if (!symbol) return;
     setActivePresetId(null);
+    setActivePortfolioName("Custom Portfolio");
     setHoldings((prev) => {
       if (prev.some((h) => h.symbol === symbol)) return prev;
       const usedColors = new Set(prev.map((h) => h.color));
@@ -273,11 +296,13 @@ export function PortfolioWorkbench() {
 
   const handleRemoveHolding = useCallback((symbol: string) => {
     setActivePresetId(null);
+    setActivePortfolioName("Custom Portfolio");
     setHoldings((prev) => prev.filter((h) => h.symbol !== symbol));
   }, []);
 
   const handleWeightChange = useCallback((symbol: string, weight: number) => {
     setActivePresetId(null);
+    setActivePortfolioName("Custom Portfolio");
     setHoldings((prev) =>
       prev.map((h) => (h.symbol === symbol ? { ...h, weight } : h))
     );
@@ -285,6 +310,7 @@ export function PortfolioWorkbench() {
 
   const handleEqualize = useCallback(() => {
     setActivePresetId(null);
+    setActivePortfolioName("Custom Portfolio");
     setHoldings((prev) => {
       if (prev.length === 0) return prev;
       const base = Math.floor(1000 / prev.length) / 10;
@@ -294,10 +320,12 @@ export function PortfolioWorkbench() {
         weight: i === 0 ? Number((base + remainder).toFixed(1)) : base,
       }));
     });
-  }, []);
+    showToast("Equalized weights across holdings");
+  }, [showToast]);
 
   const handleNormalize = useCallback(() => {
     setActivePresetId(null);
+    setActivePortfolioName("Custom Portfolio");
     setHoldings((prev) => {
       const total = prev.reduce((s, h) => s + h.weight, 0);
       if (total <= 0) return prev;
@@ -306,19 +334,26 @@ export function PortfolioWorkbench() {
         weight: Number(((h.weight / total) * 100).toFixed(1)),
       }));
     });
-  }, []);
+    showToast("Scaled allocation to 100%");
+  }, [showToast]);
 
-  const handleApplyPreset = useCallback((presetId: string) => {
-    const preset = PORTFOLIO_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    setActivePresetId(preset.id);
-    setRebalance(preset.rebalance);
-    setHoldings(buildHoldingsFromPreset(preset.id));
-  }, []);
+  const handleApplyPreset = useCallback(
+    (presetId: string) => {
+      const preset = PORTFOLIO_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      setActivePresetId(preset.id);
+      setActivePortfolioName(preset.name);
+      setRebalance(preset.rebalance);
+      setHoldings(buildHoldingsFromPreset(preset.id));
+      showToast(`Loaded ${preset.name}`);
+    },
+    [showToast]
+  );
 
   const handleApplyOptimalWeights = useCallback(
     (weights: Record<string, number>) => {
       setActivePresetId(null);
+      setActivePortfolioName("Optimized Portfolio");
       setHoldings((prev) =>
         prev.map((h) => ({
           ...h,
@@ -326,8 +361,9 @@ export function PortfolioWorkbench() {
         }))
       );
       setActiveTab("overview");
+      showToast("Applied optimal portfolio weights");
     },
-    []
+    [showToast]
   );
 
   const handleSavePortfolio = (e: React.FormEvent) => {
@@ -348,7 +384,9 @@ export function PortfolioWorkbench() {
     const next = [entry, ...savedPortfolios].slice(0, 20);
     setSavedPortfolios(next);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    setActivePortfolioName(trimmed);
     setSaveName("");
+    showToast(`Saved "${trimmed}"`);
   };
 
   const handleLoadPortfolio = (saved: SavedPortfolio) => {
@@ -358,7 +396,9 @@ export function PortfolioWorkbench() {
     setRange(saved.range);
     setRebalance(saved.rebalance);
     setActivePresetId(null);
+    setActivePortfolioName(saved.name);
     setIsSavedOpen(false);
+    showToast(`Loaded "${saved.name}"`);
   };
 
   const handleDeleteSaved = (id: string) => {
@@ -367,44 +407,86 @@ export function PortfolioWorkbench() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   };
 
-  const TABS: Array<{ id: ActiveTab; label: string }> = [
-    { id: "overview", label: "Overview" },
-    { id: "analytics", label: "Analytics" },
-    { id: "optimize", label: "Optimize" },
-    { id: "montecarlo", label: "Forecast" },
-    { id: "compare", label: "Compare" },
+  const TABS: Array<{
+    id: ActiveTab;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    { id: "overview", label: "Overview", icon: <ChartLineUp size={15} /> },
+    { id: "analytics", label: "Analytics", icon: <ChartBar size={15} /> },
+    { id: "optimize", label: "Optimize", icon: <Sliders size={15} /> },
+    { id: "montecarlo", label: "Forecast", icon: <Waves size={15} /> },
+    { id: "compare", label: "Compare", icon: <GitDiff size={15} /> },
   ];
 
   return (
-    <div className="min-h-[100dvh] flex flex-col">
-      {/* Calm, Minimal Top Header */}
-      <header className="sticky top-0 z-20 h-15 border-b border-[#e4e7ec] dark:border-[#232b3b] bg-white/85 dark:bg-[#0b0e14]/85 backdrop-blur-md">
-        <div className="max-w-[1380px] mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-blue-700 dark:bg-blue-600 text-white flex items-center justify-center shadow-xs">
-              <TrendUp size={16} weight="bold" />
+    <div className="min-h-[100dvh] flex flex-col app-canvas">
+      {/* Skip link for keyboard accessibility */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3.5 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to content
+      </a>
+
+      {/* Refined Consumer Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-white/80 dark:bg-[#090c12]/80 backdrop-blur-xl">
+        {/* Subtle live fetch progress bar */}
+        <div className="h-[2px] w-full overflow-hidden bg-transparent">
+          {isLoadingData && (
+            <div className="h-full w-1/3 bg-gradient-to-r from-transparent via-blue-500 to-transparent loading-shimmer-bar" />
+          )}
+        </div>
+
+        <div className="max-w-[1400px] mx-auto h-15 px-4 sm:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
+              <TrendUp size={17} weight="bold" />
             </div>
-            <span className="text-sm font-bold tracking-tight text-[#0c111d] dark:text-[#f2f4f7]">
-              PortfolioLab
-            </span>
-            {isSimulatedData && !isLoadingData && (
-              <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400">
-                Simulated
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                PortfolioLab
               </span>
-            )}
+              <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-slate-800" />
+              <div className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    isLoadingData
+                      ? "bg-blue-500 animate-pulse"
+                      : isSimulatedData
+                      ? "bg-amber-500"
+                      : "bg-emerald-500"
+                  }`}
+                />
+                <span>
+                  {isLoadingData
+                    ? "Syncing market data"
+                    : isSimulatedData
+                    ? "Simulated feed"
+                    : "Live market data"}
+                </span>
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsSavedOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
+              onClick={() => {
+                setSaveName(
+                  activePortfolioName === "Custom Portfolio"
+                    ? ""
+                    : activePortfolioName
+                );
+                setIsSavedOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              <BookmarkSimple size={15} />
+              <BookmarkSimple size={15} weight="duotone" />
               <span>Saved</span>
               {savedPortfolios.length > 0 && (
-                <span className="font-mono text-[10px] text-slate-400 dark:text-zinc-500">
-                  ({savedPortfolios.length})
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300 shadow-2xs">
+                  {savedPortfolios.length}
                 </span>
               )}
             </button>
@@ -412,26 +494,116 @@ export function PortfolioWorkbench() {
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label="Toggle dark mode"
-              className="p-2 rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer"
+              aria-label={
+                isDark ? "Switch to light mode" : "Switch to dark mode"
+              }
+              className="w-8.5 h-8.5 rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[var(--surface-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              {isDark ? <Sun size={16} /> : <Moon size={16} />}
+              {isDark ? <Sun size={16} weight="duotone" /> : <Moon size={16} weight="duotone" />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Spacious 2-Column Layout */}
-      <main className="flex-1 max-w-[1380px] w-full mx-auto px-5 sm:px-8 py-7">
+      {/* Main Workspace */}
+      <main
+        id="main-content"
+        className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-8 pt-6 pb-12"
+      >
         {fetchError && (
-          <div className="mb-6 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
-            {fetchError}
+          <div
+            role="alert"
+            className="mb-5 flex items-center gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/80 dark:bg-red-950/30 px-4 py-3 text-xs font-medium text-red-700 dark:text-red-300"
+          >
+            <WarningCircle size={16} weight="fill" className="shrink-0" />
+            <span>{fetchError}</span>
           </div>
         )}
 
-        <div className="flex flex-col lg:flex-row gap-8 items-start">
-          {/* Quiet Left Rail: Holdings & Collapsible Parameters */}
-          <div className="w-full lg:w-[340px] xl:w-[360px] shrink-0">
+        {/* Quiet Portfolio Context Bar */}
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                {activePortfolioName}
+              </h1>
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--surface-subtle)] text-slate-600 dark:text-slate-300">
+                {holdings.length}{" "}
+                {holdings.length === 1 ? "holding" : "holdings"}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Starting with{" "}
+              <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
+                {formatCurrency(initialCapital)}
+              </span>
+              {monthlyContribution > 0 && (
+                <>
+                  {" "}
+                  +{" "}
+                  <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
+                    {formatCurrency(monthlyContribution)}/mo
+                  </span>
+                </>
+              )}{" "}
+              against the S&amp;P 500 benchmark
+            </p>
+          </div>
+
+          {/* Animated Segmented Navigation */}
+          <nav
+            aria-label="Portfolio analysis views"
+            role="tablist"
+            className="inline-flex items-center gap-0.5 p-1 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)] overflow-x-auto max-w-full"
+          >
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                    active
+                      ? "text-slate-900 dark:text-slate-50"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="active-workbench-tab"
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 rounded-xl bg-white dark:bg-[#1e2638] shadow-xs border border-slate-200/70 dark:border-slate-700/60"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    <span
+                      className={
+                        active
+                          ? "text-blue-600 dark:text-blue-400"
+                          : "opacity-75"
+                      }
+                    >
+                      {tab.icon}
+                    </span>
+                    {tab.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* 2-Column Consumer Layout */}
+        <div className="flex flex-col lg:flex-row gap-7 items-start">
+          {/* Sticky Left Portfolio Builder Rail */}
+          <div className="w-full lg:w-[356px] xl:w-[372px] shrink-0 lg:sticky lg:top-[84px]">
             <PortfolioBuilder
               holdings={holdings}
               onAddHolding={handleAddHolding}
@@ -450,152 +622,232 @@ export function PortfolioWorkbench() {
             />
           </div>
 
-          {/* Right Analysis Canvas with Clean Underline Navigation */}
-          <section className="flex-1 min-w-0 w-full space-y-6">
-            <nav
-              aria-label="Portfolio analysis views"
-              className="flex items-center gap-6 border-b border-[#e4e7ec] dark:border-[#232b3b] overflow-x-auto"
-            >
-              {TABS.map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`pb-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer -mb-px ${
-                      active
-                        ? "border-blue-700 dark:border-blue-500 text-[#0c111d] dark:text-[#f2f4f7]"
-                        : "border-transparent text-[#667085] dark:text-[#98a2b3] hover:text-[#0c111d] dark:hover:text-[#f2f4f7]"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </nav>
+          {/* Right Analysis Canvas */}
+          <section className="flex-1 min-w-0 w-full">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+              >
+                {activeTab === "overview" && (
+                  <OverviewTab
+                    result={backtestResult}
+                    isLoading={isLoadingData}
+                    range={range}
+                    onRangeChange={setRange}
+                  />
+                )}
 
-            {activeTab === "overview" && (
-              <OverviewTab
-                result={backtestResult}
-                isLoading={isLoadingData}
-                range={range}
-                onRangeChange={setRange}
-              />
-            )}
+                {activeTab === "analytics" && (
+                  <AnalyticsTab result={backtestResult} />
+                )}
 
-            {activeTab === "analytics" && (
-              <AnalyticsTab result={backtestResult} />
-            )}
+                {activeTab === "optimize" && (
+                  <OptimizeTab
+                    optimization={optimizationResult}
+                    onApplyWeights={handleApplyOptimalWeights}
+                  />
+                )}
 
-            {activeTab === "optimize" && (
-              <OptimizeTab
-                optimization={optimizationResult}
-                onApplyWeights={handleApplyOptimalWeights}
-              />
-            )}
+                {activeTab === "montecarlo" && (
+                  <MonteCarloTab
+                    result={monteCarloResult}
+                    horizonYears={mcHorizon}
+                    onHorizonChange={setMcHorizon}
+                    numSimulations={mcSims}
+                    onSimulationsChange={setMcSims}
+                    onRerun={() => setMcSeed((s) => s + 1)}
+                  />
+                )}
 
-            {activeTab === "montecarlo" && (
-              <MonteCarloTab
-                result={monteCarloResult}
-                horizonYears={mcHorizon}
-                onHorizonChange={setMcHorizon}
-                numSimulations={mcSims}
-                onSimulationsChange={setMcSims}
-                onRerun={() => setMcSeed((s) => s + 1)}
-              />
-            )}
-
-            {activeTab === "compare" && (
-              <CompareTab items={strategyComparison} />
-            )}
+                {activeTab === "compare" && (
+                  <CompareTab items={strategyComparison} />
+                )}
+              </motion.div>
+            </AnimatePresence>
           </section>
         </div>
       </main>
 
-      {/* Saved Portfolios Modal */}
-      {isSavedOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setIsSavedOpen(false)}
-        >
+      {/* Restrained Consumer Footer */}
+      <footer className="border-t border-[var(--border-subtle)] bg-white/40 dark:bg-[#090c12]/40">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-8 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+          <p>
+            Historical backtests and Monte Carlo simulations are for analytical
+            and educational purposes only. Past performance does not guarantee
+            future results.
+          </p>
+          <span className="font-mono shrink-0">PortfolioLab</span>
+        </div>
+      </footer>
+
+      {/* Saved Portfolios Slide-Over Drawer */}
+      <AnimatePresence>
+        {isSavedOpen && (
           <div
-            className="w-full max-w-md rounded-2xl border border-[#e4e7ec] dark:border-[#232b3b] bg-white dark:bg-[#121620] p-5 shadow-xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Saved portfolios"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
-                Saved Portfolios
-              </h2>
-              <button
-                type="button"
-                aria-label="Close saved portfolios"
-                onClick={() => setIsSavedOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 bg-slate-950/35 dark:bg-black/60 backdrop-blur-xs"
+              onClick={() => setIsSavedOpen(false)}
+            />
 
-            <form onSubmit={handleSavePortfolio} className="flex gap-2">
-              <input
-                type="text"
-                value={saveName}
-                onChange={(e) => setSaveName(e.target.value)}
-                placeholder="Name current portfolio..."
-                className="flex-1 px-3 py-2 text-sm rounded-xl border border-[#e4e7ec] dark:border-[#232b3b] bg-[#f7f8fa] dark:bg-[#0b0e14] text-[#0c111d] dark:text-[#f2f4f7] focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-              />
-              <button
-                type="submit"
-                disabled={!saveName.trim() || holdings.length === 0}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white disabled:opacity-40 cursor-pointer"
-              >
-                <FloppyDisk size={15} />
-                Save
-              </button>
-            </form>
+            <motion.div
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 34 }}
+              className="relative z-10 w-full max-w-md h-full bg-white dark:bg-[#111622] border-l border-[var(--border-subtle)] shadow-2xl flex flex-col"
+            >
+              <div className="px-6 py-5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                    Saved portfolios
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Save snapshots of your allocations locally
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close saved portfolios"
+                  onClick={() => setIsSavedOpen(false)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
 
-            {savedPortfolios.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-zinc-400 py-4 text-center">
-                No saved portfolios yet. Save your current mix above to reload
-                it anytime.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-zinc-800 max-h-64 overflow-y-auto">
-                {savedPortfolios.map((item) => (
-                  <div
-                    key={item.id}
-                    className="py-2.5 flex items-center justify-between gap-3"
+              <div className="p-6 border-b border-[var(--border-subtle)] bg-[var(--surface-bg)]/60">
+                <form onSubmit={handleSavePortfolio} className="space-y-2.5">
+                  <label
+                    htmlFor="save-portfolio-name"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-300"
                   >
+                    Save current mix ({holdings.length} holdings)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="save-portfolio-name"
+                      type="text"
+                      value={saveName}
+                      onChange={(e) => setSaveName(e.target.value)}
+                      placeholder="e.g. Retirement Core 2026"
+                      className="flex-1 px-3.5 py-2 text-sm rounded-xl border border-[var(--border-subtle)] bg-white dark:bg-[#090c12] text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all"
+                    />
                     <button
-                      type="button"
-                      onClick={() => handleLoadPortfolio(item)}
-                      className="text-left min-w-0 flex-1 group cursor-pointer"
+                      type="submit"
+                      disabled={!saveName.trim() || holdings.length === 0}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs disabled:opacity-40 transition-all active:scale-[0.98] cursor-pointer"
                     >
-                      <div className="text-sm font-medium text-[#0c111d] dark:text-[#f2f4f7] group-hover:text-blue-700 dark:group-hover:text-blue-400 truncate">
-                        {item.name}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                        {item.holdings
-                          .map((h) => `${h.symbol} ${h.weight}%`)
-                          .join(" | ")}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSaved(item.id)}
-                      aria-label={`Delete ${item.name}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                    >
-                      <Trash size={14} />
+                      <FloppyDisk size={15} weight="bold" />
+                      Save
                     </button>
                   </div>
-                ))}
+                </form>
               </div>
-            )}
+
+              <div className="flex-1 overflow-y-auto p-6">
+                {savedPortfolios.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-[var(--border-strong)] p-8 text-center">
+                    <BookmarkSimple
+                      size={28}
+                      weight="duotone"
+                      className="mx-auto text-slate-400 dark:text-slate-500 mb-2.5"
+                    />
+                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                      No saved portfolios yet
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      Give your current allocation a name above to bookmark and
+                      revisit it anytime.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {savedPortfolios.map((item) => (
+                      <div
+                        key={item.id}
+                        className="group rounded-xl border border-[var(--border-subtle)] hover:border-blue-500/40 bg-[var(--surface-bg)]/50 hover:bg-white dark:hover:bg-[#161d2c] p-3.5 transition-all"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleLoadPortfolio(item)}
+                            className="text-left min-w-0 flex-1 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                                {item.name}
+                              </span>
+                              <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                {item.savedAt}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1 mt-2">
+                              {item.holdings.map((h) => (
+                                <span
+                                  key={h.symbol}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white dark:bg-[#0d111a] border border-[var(--border-subtle)] text-[10px] font-mono text-slate-600 dark:text-slate-300"
+                                >
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full"
+                                    style={{ backgroundColor: h.color }}
+                                  />
+                                  {h.symbol} {Math.round(h.weight)}%
+                                </span>
+                              ))}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSaved(item.id)}
+                            aria-label={`Delete ${item.name}`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                          >
+                            <Trash size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
+
+      {/* Consumer Toast Feedback */}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.18 }}
+            role="status"
+            className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-lg"
+          >
+            <CheckCircle
+              size={15}
+              weight="fill"
+              className="text-emerald-400 dark:text-emerald-600"
+            />
+            {toastMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
