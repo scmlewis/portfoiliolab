@@ -4,9 +4,12 @@ import React from "react";
 import { ChartBar } from "@phosphor-icons/react";
 import { BacktestResult } from "@/lib/quant/types";
 import { formatPct } from "@/lib/format";
+import { MetricInfo } from "./ui/MetricInfo";
 
 interface AnalyticsTabProps {
   result: BacktestResult | null;
+  benchmarkSymbol?: string;
+  benchmarkLabel?: string;
 }
 
 const MONTH_LABELS = [
@@ -49,7 +52,11 @@ function getHeatmapCellStyle(val: number | null): string {
   return "text-slate-500 dark:text-slate-400";
 }
 
-export function AnalyticsTab({ result }: AnalyticsTabProps) {
+export function AnalyticsTab({
+  result,
+  benchmarkSymbol = "SPY",
+  benchmarkLabel = "S&P 500",
+}: AnalyticsTabProps) {
   if (!result) {
     return (
       <div className="surface-card rounded-2xl border-dashed p-14 text-center">
@@ -72,10 +79,16 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
   return (
     <div className="space-y-6">
       {/* Risk Profile & Ratios Strip */}
-      <div className="surface-card rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)] overflow-hidden">
+      <div className="surface-card rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
         <div className="p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Market beta (vs SPY)
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Market beta (vs {benchmarkSymbol})</span>
+            <MetricInfo
+              label="Market beta"
+              description={`Measures how strongly your portfolio moves relative to ${benchmarkLabel}. A beta of 1.0 moves in lockstep with the benchmark.`}
+              benchmark="< 0.8 defensive · 1.0 market · > 1.2 aggressive"
+              align="left"
+            />
           </div>
           <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
             {metrics.beta !== undefined ? metrics.beta.toFixed(2) : "N/A"}
@@ -86,8 +99,13 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
         </div>
 
         <div className="p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Sortino ratio
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Sortino ratio</span>
+            <MetricInfo
+              label="Sortino ratio"
+              description="Like Sharpe, but only penalizes downside volatility instead of upside swings."
+              benchmark="> 1.5 strong · > 2.0 excellent"
+            />
           </div>
           <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
             {metrics.sortinoRatio.toFixed(2)}
@@ -98,8 +116,13 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
         </div>
 
         <div className="p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Calmar ratio
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Calmar ratio</span>
+            <MetricInfo
+              label="Calmar ratio"
+              description="Annualized return divided by maximum drawdown. Shows how much yearly return you earned per unit of worst-case drop."
+              benchmark="> 0.5 solid · > 1.0 strong"
+            />
           </div>
           <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
             {metrics.calmarRatio.toFixed(2)}
@@ -130,7 +153,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
               Market capture
             </h3>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-              vs S&amp;P 500 (100% baseline)
+              vs {benchmarkLabel} (100% baseline)
             </span>
           </div>
 
@@ -192,7 +215,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
                 <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
                   {metrics.upCapturePct}%
                 </span>{" "}
-                of S&amp;P 500 gains on up days while absorbing{" "}
+                of {benchmarkLabel} gains on up days while absorbing{" "}
                 <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
                   {metrics.downCapturePct}%
                 </span>{" "}
@@ -258,7 +281,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
               Monthly &amp; annual returns
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Time-weighted monthly returns (%) compared to S&amp;P 500
+              Time-weighted monthly returns (%) compared to {benchmarkLabel}
             </p>
           </div>
 
@@ -281,7 +304,7 @@ export function AnalyticsTab({ result }: AnalyticsTabProps) {
                     Annual
                   </th>
                   <th className="py-1.5 px-1.5 text-right font-semibold whitespace-nowrap">
-                    S&amp;P 500
+                    {benchmarkSymbol}
                   </th>
                 </tr>
               </thead>

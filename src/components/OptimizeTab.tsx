@@ -417,7 +417,7 @@ export function OptimizeTab({
         <table className="w-full text-xs border-separate border-spacing-[4px]">
           <thead>
             <tr>
-              <th className="p-2 text-left text-slate-400 dark:text-slate-500 font-semibold">
+              <th className="sticky left-0 z-10 bg-[var(--surface-card)] p-2 text-left text-slate-400 dark:text-slate-500 font-semibold">
                 Asset
               </th>
               {correlationMatrix.symbols.map((s) => (
@@ -433,7 +433,7 @@ export function OptimizeTab({
           <tbody>
             {correlationMatrix.symbols.map((rowSym, i) => (
               <tr key={rowSym}>
-                <td className="p-2 font-mono font-bold text-slate-700 dark:text-slate-300">
+                <td className="sticky left-0 z-10 bg-[var(--surface-card)] p-2 font-mono font-bold text-slate-700 dark:text-slate-300">
                   {rowSym}
                 </td>
                 {correlationMatrix.values[i].map((val, j) => {

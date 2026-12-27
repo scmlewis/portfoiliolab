@@ -288,7 +288,7 @@ export function CompareTab({ items }: CompareTabProps) {
       </div>
 
       {/* Comparison Table */}
-      <div className="surface-card rounded-2xl p-5 sm:p-6 overflow-x-auto">
+      <div className="surface-card rounded-2xl p-5 sm:p-6">
         <div className="mb-4">
           <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
             Performance ledger
@@ -298,7 +298,75 @@ export function CompareTab({ items }: CompareTabProps) {
           </p>
         </div>
 
-        <table className="w-full text-left text-xs">
+        {/* Zero-horizontal-scroll mobile cards */}
+        <div className="sm:hidden divide-y divide-[var(--border-subtle)]/70">
+          {items.map((item) => {
+            const isBestRet = item.id === bestReturn.id;
+            const isBestSh = item.id === bestSharpe.id;
+            return (
+              <div key={item.id} className="py-3.5 first:pt-1 last:pb-0 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 mt-1"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
+                        {item.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {item.description}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-mono text-xs tabular-nums font-bold shrink-0 ${
+                      isBestRet
+                        ? "bg-emerald-100/80 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : item.metrics.totalReturnPct >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {formatPct(item.metrics.totalReturnPct)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-lg bg-[var(--surface-bg)] px-2.5 py-1.5 text-[11px]">
+                  <div>
+                    <span className="text-slate-400 dark:text-slate-500">End </span>
+                    <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                      {formatCurrency(item.metrics.finalValue, true)}
+                    </span>
+                  </div>
+                  <div className="text-center">
+                    <span className="text-slate-400 dark:text-slate-500">DD </span>
+                    <span className="font-mono font-semibold tabular-nums text-red-600 dark:text-red-400">
+                      -{item.metrics.maxDrawdownPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-slate-400 dark:text-slate-500">Sharpe </span>
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        isBestSh
+                          ? "text-blue-600 dark:text-blue-400"
+                          : "text-slate-800 dark:text-slate-200"
+                      }`}
+                    >
+                      {item.metrics.sharpeRatio.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Tablet & Desktop Table */}
+        <div className="hidden sm:block overflow-x-auto">
+          <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--border-subtle)] text-slate-400 dark:text-slate-500">
               <th className="pb-3 pr-4 font-semibold">Strategy</th>
@@ -383,6 +451,7 @@ export function CompareTab({ items }: CompareTabProps) {
             })}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

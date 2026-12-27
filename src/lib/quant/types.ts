@@ -40,6 +40,7 @@ export interface AssetBreakdown {
   volatilityPct: number;
   maxDrawdownPct: number;
   contributionPct: number;
+  sparkline: number[];
 }
 
 export interface MonthlyReturnRow {
@@ -149,6 +150,7 @@ export interface MonteCarloResult {
   horizonYears: number;
   initialCapital: number;
   paths: MonteCarloPathPoint[];
+  finalValues: number[];
   stats: {
     medianFinalValue: number;
     meanFinalValue: number;

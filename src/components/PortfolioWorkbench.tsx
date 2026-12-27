@@ -9,7 +9,9 @@ import {
   CheckCircle,
   FloppyDisk,
   GitDiff,
+  MagnifyingGlass,
   Moon,
+  ShareNetwork,
   Sliders,
   Sparkle,
   Sun,
@@ -27,7 +29,7 @@ import {
   TimeRange,
 } from "@/lib/quant/types";
 import { PORTFOLIO_PRESETS } from "@/lib/quant/presets";
-import { ASSET_COLORS, getSymbolName } from "@/lib/symbols";
+import { ASSET_COLORS, BENCHMARK_TICKERS, getSymbolName } from "@/lib/symbols";
 import {
   runPortfolioBacktest,
   runStrategyComparison,
@@ -41,8 +43,17 @@ import { AnalyticsTab } from "./AnalyticsTab";
 import { OptimizeTab } from "./OptimizeTab";
 import { MonteCarloTab } from "./MonteCarloTab";
 import { CompareTab } from "./CompareTab";
+import { CommandPalette } from "./CommandPalette";
 
 type ActiveTab = "overview" | "analytics" | "optimize" | "montecarlo" | "compare";
+
+interface ToastState {
+  message: string;
+  action?: {
+    label: string;
+    onAction: () => void;
+  };
+}
 
 const STORAGE_KEY = "portfoliolab_saved_v2";
 const THEME_KEY = "portfoliolab_theme";
@@ -72,6 +83,7 @@ export function PortfolioWorkbench() {
   const [initialCapital, setInitialCapital] = useState<number>(100000);
   const [monthlyContribution, setMonthlyContribution] = useState<number>(0);
   const [rebalance, setRebalance] = useState<RebalanceFrequency>("quarterly");
+  const [benchmarkSymbol, setBenchmarkSymbol] = useState<string>("SPY");
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
 
   const [seriesCache, setSeriesCache] = useState<Record<string, PriceSeries>>(
@@ -88,18 +100,33 @@ export function PortfolioWorkbench() {
   const [savedPortfolios, setSavedPortfolios] = useState<SavedPortfolio[]>([]);
   const [isSavedOpen, setIsSavedOpen] = useState<boolean>(false);
   const [saveName, setSaveName] = useState<string>("");
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [showIntro, setShowIntro] = useState<boolean>(false);
+  const [isCommandOpen, setIsCommandOpen] = useState<boolean>(false);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-  }, []);
+  const showToast = useCallback(
+    (message: string, action?: ToastState["action"]) => {
+      setToast({ message, action });
+    },
+    []
+  );
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const t = setTimeout(() => setToastMessage(null), 2600);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), toast.action ? 4200 : 2600);
     return () => clearTimeout(t);
-  }, [toastMessage]);
+  }, [toast]);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem(THEME_KEY);
@@ -123,6 +150,55 @@ export function PortfolioWorkbench() {
     } catch {
       // ignore corrupted storage
     }
+
+    // Hydrate shared portfolio from URL query params (?p=VTI:50,BND:50&cap=100000&dca=500&r=5y&reb=quarterly&bm=QQQ)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawP = params.get("p");
+      if (rawP) {
+        const parsedHoldings: Holding[] = [];
+        rawP.split(",").forEach((entry, idx) => {
+          const [symRaw, wtRaw] = entry.split(":");
+          const symbol = (symRaw ?? "").trim().toUpperCase();
+          const weight = Number(wtRaw);
+          if (
+            symbol &&
+            /^[A-Z0-9.-]{1,12}$/.test(symbol) &&
+            Number.isFinite(weight) &&
+            weight >= 0 &&
+            weight <= 100
+          ) {
+            parsedHoldings.push({
+              symbol,
+              name: getSymbolName(symbol),
+              weight,
+              color: ASSET_COLORS[idx % ASSET_COLORS.length],
+            });
+          }
+        });
+        if (parsedHoldings.length > 0) {
+          setHoldings(parsedHoldings);
+          setActivePresetId(null);
+          setActivePortfolioName("Shared Portfolio");
+        }
+      }
+      const cap = Number(params.get("cap"));
+      if (Number.isFinite(cap) && cap >= 1000) setInitialCapital(cap);
+      const dca = Number(params.get("dca"));
+      if (Number.isFinite(dca) && dca >= 0) setMonthlyContribution(dca);
+      const r = params.get("r") as TimeRange | null;
+      if (r && ["6mo", "1y", "3y", "5y", "10y"].includes(r)) setRange(r);
+      const reb = params.get("reb") as RebalanceFrequency | null;
+      if (reb && ["never", "monthly", "quarterly", "annually"].includes(reb)) {
+        setRebalance(reb);
+      }
+      const bm = params.get("bm")?.toUpperCase();
+      if (bm && BENCHMARK_TICKERS.some((b) => b.symbol === bm)) {
+        setBenchmarkSymbol(bm);
+      }
+    } catch {
+      // ignore malformed URL params
+    }
   }, []);
 
   useEffect(() => {
@@ -141,12 +217,19 @@ export function PortfolioWorkbench() {
     localStorage.setItem(THEME_KEY, next ? "dark" : "light");
   };
 
-  // Fetch only user holdings + SPY benchmark (lean & fast)
+  // Fetch only user holdings + selected benchmark (lean & fast)
   const requiredSymbols = useMemo(() => {
     const set = new Set<string>(holdings.map((h) => h.symbol));
-    set.add("SPY");
+    set.add(benchmarkSymbol);
     return Array.from(set);
-  }, [holdings]);
+  }, [holdings, benchmarkSymbol]);
+
+  const benchmarkLabel = useMemo(
+    () =>
+      BENCHMARK_TICKERS.find((b) => b.symbol === benchmarkSymbol)?.label ??
+      benchmarkSymbol,
+    [benchmarkSymbol]
+  );
 
   useEffect(() => {
     const missing = requiredSymbols.filter(
@@ -224,7 +307,7 @@ export function PortfolioWorkbench() {
         currentSeriesMap,
         initialCapital,
         rebalance,
-        "SPY",
+        benchmarkSymbol,
         monthlyContribution
       ),
     [
@@ -232,6 +315,7 @@ export function PortfolioWorkbench() {
       currentSeriesMap,
       initialCapital,
       rebalance,
+      benchmarkSymbol,
       monthlyContribution,
     ]
   );
@@ -267,9 +351,14 @@ export function PortfolioWorkbench() {
   const strategyComparison = useMemo(
     () =>
       activeTab === "compare"
-        ? runStrategyComparison(holdings, currentSeriesMap, initialCapital, "SPY")
+        ? runStrategyComparison(
+            holdings,
+            currentSeriesMap,
+            initialCapital,
+            benchmarkSymbol
+          )
         : [],
-    [activeTab, holdings, currentSeriesMap, initialCapital]
+    [activeTab, holdings, currentSeriesMap, initialCapital, benchmarkSymbol]
   );
 
   const handleAddHolding = useCallback((rawSymbol: string, name?: string) => {
@@ -301,11 +390,47 @@ export function PortfolioWorkbench() {
     });
   }, []);
 
-  const handleRemoveHolding = useCallback((symbol: string) => {
+  const handleRemoveHolding = useCallback(
+    (symbol: string) => {
+      const snapshot = holdings;
+      const prevName = activePortfolioName;
+      const prevPreset = activePresetId;
+      setActivePresetId(null);
+      setActivePortfolioName("Custom Portfolio");
+      setHoldings((prev) => prev.filter((h) => h.symbol !== symbol));
+      showToast(`Removed ${symbol}`, {
+        label: "Undo",
+        onAction: () => {
+          setHoldings(snapshot);
+          setActivePortfolioName(prevName);
+          setActivePresetId(prevPreset);
+        },
+      });
+    },
+    [holdings, activePortfolioName, activePresetId, showToast]
+  );
+
+  const handleRemoveZeroWeight = useCallback(() => {
+    const zeroCount = holdings.filter((h) => h.weight <= 0).length;
+    if (zeroCount === 0) return;
+    const snapshot = holdings;
+    const prevName = activePortfolioName;
+    const prevPreset = activePresetId;
     setActivePresetId(null);
     setActivePortfolioName("Custom Portfolio");
-    setHoldings((prev) => prev.filter((h) => h.symbol !== symbol));
-  }, []);
+    setHoldings((prev) => prev.filter((h) => h.weight > 0));
+    showToast(
+      `Removed ${zeroCount} zero-weight ${zeroCount === 1 ? "holding" : "holdings"}`,
+      {
+        label: "Undo",
+        onAction: () => {
+          setHoldings(snapshot);
+          setActivePortfolioName(prevName);
+          setActivePresetId(prevPreset);
+        },
+      }
+    );
+  }, [holdings, activePortfolioName, activePresetId, showToast]);
 
   const handleWeightChange = useCallback((symbol: string, weight: number) => {
     setActivePresetId(null);
@@ -316,6 +441,10 @@ export function PortfolioWorkbench() {
   }, []);
 
   const handleEqualize = useCallback(() => {
+    if (holdings.length === 0) return;
+    const snapshot = holdings;
+    const prevName = activePortfolioName;
+    const prevPreset = activePresetId;
     setActivePresetId(null);
     setActivePortfolioName("Custom Portfolio");
     setHoldings((prev) => {
@@ -327,18 +456,30 @@ export function PortfolioWorkbench() {
         weight: i === 0 ? Number((base + remainder).toFixed(1)) : base,
       }));
     });
-    showToast("Equalized weights across holdings");
-  }, [showToast]);
+    showToast("Equalized weights across holdings", {
+      label: "Undo",
+      onAction: () => {
+        setHoldings(snapshot);
+        setActivePortfolioName(prevName);
+        setActivePresetId(prevPreset);
+      },
+    });
+  }, [holdings, activePortfolioName, activePresetId, showToast]);
 
   const handleNormalize = useCallback(() => {
+    const total = holdings.reduce((s, h) => s + h.weight, 0);
+    if (total <= 0) return;
+    const snapshot = holdings;
+    const prevName = activePortfolioName;
+    const prevPreset = activePresetId;
     setActivePresetId(null);
     setActivePortfolioName("Custom Portfolio");
     setHoldings((prev) => {
-      const total = prev.reduce((s, h) => s + h.weight, 0);
-      if (total <= 0) return prev;
+      const sum = prev.reduce((s, h) => s + h.weight, 0);
+      if (sum <= 0) return prev;
       const scaled = prev.map((h) => ({
         ...h,
-        weight: Number(((h.weight / total) * 100).toFixed(1)),
+        weight: Number(((h.weight / sum) * 100).toFixed(1)),
       }));
       const scaledSum = scaled.reduce((s, h) => s + h.weight, 0);
       const diff = Number((100 - scaledSum).toFixed(1));
@@ -354,8 +495,15 @@ export function PortfolioWorkbench() {
       }
       return scaled;
     });
-    showToast("Scaled allocation to 100%");
-  }, [showToast]);
+    showToast("Scaled allocation to 100%", {
+      label: "Undo",
+      onAction: () => {
+        setHoldings(snapshot);
+        setActivePortfolioName(prevName);
+        setActivePresetId(prevPreset);
+      },
+    });
+  }, [holdings, activePortfolioName, activePresetId, showToast]);
 
   const handleApplyPreset = useCallback(
     (presetId: string) => {
@@ -372,6 +520,9 @@ export function PortfolioWorkbench() {
 
   const handleApplyOptimalWeights = useCallback(
     (weights: Record<string, number>) => {
+      const snapshot = holdings;
+      const prevName = activePortfolioName;
+      const prevPreset = activePresetId;
       setActivePresetId(null);
       setActivePortfolioName("Optimized Portfolio");
       setHoldings((prev) =>
@@ -381,9 +532,44 @@ export function PortfolioWorkbench() {
         }))
       );
       setActiveTab("overview");
-      showToast("Applied optimal portfolio weights");
+      showToast("Applied optimal portfolio weights", {
+        label: "Undo",
+        onAction: () => {
+          setHoldings(snapshot);
+          setActivePortfolioName(prevName);
+          setActivePresetId(prevPreset);
+        },
+      });
     },
-    [showToast]
+    [holdings, activePortfolioName, activePresetId, showToast]
+  );
+
+  const handleBulkImport = useCallback(
+    (entries: Array<{ symbol: string; weight: number }>) => {
+      if (entries.length === 0) return;
+      const snapshot = holdings;
+      const prevName = activePortfolioName;
+      const prevPreset = activePresetId;
+      setActivePresetId(null);
+      setActivePortfolioName("Imported Portfolio");
+      setHoldings(
+        entries.slice(0, 50).map((item, idx) => ({
+          symbol: item.symbol,
+          name: getSymbolName(item.symbol),
+          weight: item.weight,
+          color: ASSET_COLORS[idx % ASSET_COLORS.length],
+        }))
+      );
+      showToast(`Imported ${Math.min(entries.length, 50)} holdings`, {
+        label: "Undo",
+        onAction: () => {
+          setHoldings(snapshot);
+          setActivePortfolioName(prevName);
+          setActivePresetId(prevPreset);
+        },
+      });
+    },
+    [holdings, activePortfolioName, activePresetId, showToast]
   );
 
   const handleSavePortfolio = (e: React.FormEvent) => {
@@ -435,6 +621,40 @@ export function PortfolioWorkbench() {
       // ignore storage errors
     }
   };
+
+  const handleSharePortfolio = useCallback(async () => {
+    if (holdings.length === 0) return;
+    const params = new URLSearchParams();
+    params.set(
+      "p",
+      holdings
+        .map((h) => `${h.symbol}:${Math.round(h.weight * 10) / 10}`)
+        .join(",")
+    );
+    params.set("cap", String(initialCapital));
+    if (monthlyContribution > 0) params.set("dca", String(monthlyContribution));
+    params.set("r", range);
+    params.set("reb", rebalance);
+    if (benchmarkSymbol !== "SPY") params.set("bm", benchmarkSymbol);
+
+    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    window.history.replaceState(null, "", `?${params.toString()}`);
+
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Share link copied to clipboard");
+    } catch {
+      showToast("Updated URL with shareable portfolio link");
+    }
+  }, [
+    holdings,
+    initialCapital,
+    monthlyContribution,
+    range,
+    rebalance,
+    benchmarkSymbol,
+    showToast,
+  ]);
 
   const TABS: Array<{
     id: ActiveTab;
@@ -499,6 +719,39 @@ export function PortfolioWorkbench() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsCommandOpen(true)}
+              aria-label="Open quick command palette"
+              className="sm:hidden w-8.5 h-8.5 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <MagnifyingGlass size={16} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsCommandOpen(true)}
+              aria-label="Open quick command palette"
+              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:text-slate-800 dark:hover:text-slate-100 border border-[var(--border-subtle)] transition-all active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <MagnifyingGlass size={14} />
+              <span>Quick actions</span>
+              <kbd className="ml-1 px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-300 shadow-2xs">
+                ⌘K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSharePortfolio}
+              disabled={holdings.length === 0}
+              aria-label="Copy shareable portfolio link"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] disabled:opacity-40 transition-all active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <ShareNetwork size={15} weight="duotone" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -661,15 +914,15 @@ export function PortfolioWorkbench() {
                   </span>
                 </>
               )}{" "}
-              against the S&amp;P 500 benchmark
+              against the {benchmarkLabel} benchmark
             </p>
           </div>
 
-          {/* Animated Segmented Navigation */}
+          {/* Animated Segmented Navigation (Desktop & Tablet) */}
           <nav
             aria-label="Portfolio analysis views"
             role="tablist"
-            className="inline-flex items-center gap-0.5 p-1 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)] overflow-x-auto max-w-full"
+            className="hidden md:inline-flex items-center gap-0.5 p-1 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)] overflow-x-auto max-w-full"
           >
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
@@ -715,18 +968,20 @@ export function PortfolioWorkbench() {
           </nav>
         </div>
 
-        {/* 2-Column Consumer Layout */}
-        <div className="flex flex-col lg:flex-row gap-7 items-start">
-          {/* Sticky Left Portfolio Builder Rail */}
-          <div className="w-full lg:w-[356px] xl:w-[372px] shrink-0 lg:sticky lg:top-[84px]">
+        {/* 2-Column Consumer Layout (Chart-first on mobile, Allocation rail left on desktop) */}
+        <div className="flex flex-col lg:flex-row gap-6 lg:gap-7 items-start">
+          {/* Left Portfolio Builder Rail (below chart on mobile, sticky left on desktop) */}
+          <div className="order-2 lg:order-1 w-full lg:w-[356px] xl:w-[372px] shrink-0 lg:sticky lg:top-[84px]">
             <PortfolioBuilder
               holdings={holdings}
               onAddHolding={handleAddHolding}
               onRemoveHolding={handleRemoveHolding}
+              onRemoveZeroWeight={handleRemoveZeroWeight}
               onWeightChange={handleWeightChange}
               onEqualize={handleEqualize}
               onNormalize={handleNormalize}
               onApplyPreset={handleApplyPreset}
+              onBulkImport={handleBulkImport}
               activePresetId={activePresetId}
               initialCapital={initialCapital}
               onInitialCapitalChange={setInitialCapital}
@@ -737,8 +992,8 @@ export function PortfolioWorkbench() {
             />
           </div>
 
-          {/* Right Analysis Canvas */}
-          <section className="flex-1 min-w-0 w-full">
+          {/* Right Analysis Canvas (first above-the-fold on mobile) */}
+          <section className="order-1 lg:order-2 flex-1 min-w-0 w-full">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeTab}
@@ -753,11 +1008,18 @@ export function PortfolioWorkbench() {
                     isLoading={isLoadingData}
                     range={range}
                     onRangeChange={setRange}
+                    benchmarkSymbol={benchmarkSymbol}
+                    benchmarkLabel={benchmarkLabel}
+                    onBenchmarkChange={setBenchmarkSymbol}
                   />
                 )}
 
                 {activeTab === "analytics" && (
-                  <AnalyticsTab result={backtestResult} />
+                  <AnalyticsTab
+                    result={backtestResult}
+                    benchmarkSymbol={benchmarkSymbol}
+                    benchmarkLabel={benchmarkLabel}
+                  />
                 )}
 
                 {activeTab === "optimize" && (
@@ -788,7 +1050,7 @@ export function PortfolioWorkbench() {
       </main>
 
       {/* Restrained Consumer Footer */}
-      <footer className="border-t border-[var(--border-subtle)] bg-white/40 dark:bg-[#090c12]/40">
+      <footer className="border-t border-[var(--border-subtle)] bg-white/40 dark:bg-[#090c12]/40 pb-20 md:pb-0">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-8 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
           <p>
             Historical backtests and Monte Carlo simulations are for analytical
@@ -798,6 +1060,40 @@ export function PortfolioWorkbench() {
           <span className="font-mono shrink-0">PortfolioLab</span>
         </div>
       </footer>
+
+      {/* Native-Style Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)] bg-white/90 dark:bg-[#090c12]/92 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-15 px-1">
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-slate-500 dark:text-slate-400"
+                }`}
+              >
+                {active && (
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-full bg-blue-600 dark:bg-blue-400" />
+                )}
+                <span className="scale-110">{tab.icon}</span>
+                <span className="leading-none">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Saved Portfolios Slide-Over Drawer */}
       <AnimatePresence>
@@ -943,23 +1239,59 @@ export function PortfolioWorkbench() {
         )}
       </AnimatePresence>
 
-      {/* Consumer Toast Feedback */}
+      {/* Quick Command Palette (Cmd+K / Ctrl+K) */}
+      <CommandPalette
+        isOpen={isCommandOpen}
+        onClose={() => setIsCommandOpen(false)}
+        existingSymbols={new Set(holdings.map((h) => h.symbol))}
+        isDark={isDark}
+        onAddHolding={handleAddHolding}
+        onApplyPreset={handleApplyPreset}
+        onSelectTab={setActiveTab}
+        onEqualize={handleEqualize}
+        onNormalize={handleNormalize}
+        onShare={handleSharePortfolio}
+        onOpenSaved={() => {
+          setSaveName(
+            activePortfolioName === "Custom Portfolio"
+              ? ""
+              : activePortfolioName
+          );
+          setIsSavedOpen(true);
+        }}
+        onToggleTheme={toggleTheme}
+      />
+
+      {/* Actionable Consumer Toast Feedback */}
       <AnimatePresence>
-        {toastMessage && (
+        {toast && (
           <motion.div
+            key={toast.message}
             initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.18 }}
             role="status"
-            className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-lg"
+            className="fixed bottom-20 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 inline-flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-lg"
           >
             <CheckCircle
               size={15}
               weight="fill"
-              className="text-emerald-400 dark:text-emerald-600"
+              className="text-emerald-400 dark:text-emerald-600 shrink-0"
             />
-            {toastMessage}
+            <span>{toast.message}</span>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onAction();
+                  setToast(null);
+                }}
+                className="ml-1 px-2 py-0.5 rounded-md bg-white/15 dark:bg-slate-900/12 hover:bg-white/25 dark:hover:bg-slate-900/20 text-white dark:text-slate-900 font-bold transition-colors cursor-pointer"
+              >
+                {toast.action.label}
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

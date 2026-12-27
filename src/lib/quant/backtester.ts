@@ -541,6 +541,17 @@ export function runPortfolioBacktest(
         : 0;
     const vol = Math.sqrt(vari) * Math.sqrt(TRADING_DAYS_PER_YEAR);
 
+    const sparkline: number[] = [];
+    const sparkPoints = 28;
+    if (n <= sparkPoints) {
+      for (let i = 0; i < n; i++) sparkline.push(p[i]);
+    } else {
+      const step = (n - 1) / (sparkPoints - 1);
+      for (let i = 0; i < sparkPoints; i++) {
+        sparkline.push(p[Math.round(i * step)]);
+      }
+    }
+
     return {
       symbol: h.symbol,
       name: seriesMap[h.symbol]?.name || h.name,
@@ -552,6 +563,7 @@ export function runPortfolioBacktest(
       volatilityPct: Number((vol * 100).toFixed(2)),
       maxDrawdownPct: Number((maxDD * 100).toFixed(2)),
       contributionPct: Number((h.w * totRet * 100).toFixed(2)),
+      sparkline,
     };
   });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -14,19 +14,34 @@ import {
 import {
   ArrowDownRight,
   ArrowUpRight,
+  CaretDown,
+  CaretUp,
   ChartLineUp,
 } from "@phosphor-icons/react";
 import { BacktestResult, TimeRange } from "@/lib/quant/types";
+import { BENCHMARK_TICKERS } from "@/lib/symbols";
 import { formatCurrency, formatDateShort, formatPct } from "@/lib/format";
+import { AnimatedNumber } from "./ui/AnimatedNumber";
+import { MetricInfo } from "./ui/MetricInfo";
+import { Sparkline } from "./ui/Sparkline";
 
 interface OverviewTabProps {
   result: BacktestResult | null;
   isLoading: boolean;
   range: TimeRange;
   onRangeChange: (r: TimeRange) => void;
+  benchmarkSymbol: string;
+  benchmarkLabel: string;
+  onBenchmarkChange: (symbol: string) => void;
 }
 
 type ChartView = "value" | "return" | "drawdown";
+type BreakdownSortKey =
+  | "symbol"
+  | "weightPct"
+  | "totalReturnPct"
+  | "annualReturnPct"
+  | "maxDrawdownPct";
 
 const TIME_RANGES: Array<{ value: TimeRange; label: string }> = [
   { value: "6mo", label: "6M" },
@@ -48,11 +63,15 @@ function OverviewTooltip({
   payload,
   label,
   chartView,
+  benchmarkLabel,
+  benchmarkSymbol,
 }: {
   active?: boolean;
   payload?: TooltipPayloadItem[];
   label?: string;
   chartView: ChartView;
+  benchmarkLabel: string;
+  benchmarkSymbol: string;
 }) {
   if (!active || !payload || payload.length === 0) return null;
 
@@ -69,7 +88,7 @@ function OverviewTooltip({
               ? "Your portfolio"
               : entry.name === "invested"
               ? "Contributed"
-              : "S&P 500 (SPY)";
+              : `${benchmarkLabel} (${benchmarkSymbol})`;
           const formatted =
             chartView === "value" ? formatCurrency(val) : formatPct(val);
           return (
@@ -100,9 +119,42 @@ export function OverviewTab({
   isLoading,
   range,
   onRangeChange,
+  benchmarkSymbol,
+  benchmarkLabel,
+  onBenchmarkChange,
 }: OverviewTabProps) {
   const [chartView, setChartView] = useState<ChartView>("value");
   const [showBenchmark, setShowBenchmark] = useState(true);
+  const [sortKey, setSortKey] = useState<BreakdownSortKey>("weightPct");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [showAllHoldings, setShowAllHoldings] = useState(false);
+
+  const handleSort = (key: BreakdownSortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setSortKey(key);
+      setSortDir(key === "symbol" ? "asc" : "desc");
+    }
+  };
+
+  const sortedBreakdown = useMemo(() => {
+    const rows = result?.assetBreakdown ?? [];
+    return [...rows].sort((a, b) => {
+      if (sortKey === "symbol") {
+        return sortDir === "asc"
+          ? a.symbol.localeCompare(b.symbol)
+          : b.symbol.localeCompare(a.symbol);
+      }
+      const diff = a[sortKey] - b[sortKey];
+      return sortDir === "asc" ? diff : -diff;
+    });
+  }, [result?.assetBreakdown, sortKey, sortDir]);
+
+  const visibleBreakdown =
+    showAllHoldings || sortedBreakdown.length <= 8
+      ? sortedBreakdown
+      : sortedBreakdown.slice(0, 8);
 
   if (isLoading && !result) {
     return (
@@ -168,9 +220,11 @@ export function OverviewTab({
             </div>
 
             <div className="mt-2 flex items-baseline gap-3 flex-wrap">
-              <span className="font-mono text-3xl sm:text-[42px] leading-none font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-50">
-                {formatCurrency(metrics.finalValue)}
-              </span>
+              <AnimatedNumber
+                value={metrics.finalValue}
+                format={(v) => formatCurrency(v)}
+                className="font-mono text-3xl sm:text-[42px] leading-none font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-50"
+              />
 
               <span
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-bold tabular-nums ${
@@ -184,9 +238,16 @@ export function OverviewTab({
                 ) : (
                   <ArrowDownRight size={14} weight="bold" />
                 )}
-                {isPositive ? "+" : ""}
-                {formatCurrency(metrics.totalGainDollars)} (
-                {formatPct(metrics.totalReturnPct)})
+                <AnimatedNumber
+                  value={metrics.totalGainDollars}
+                  format={(v) => `${v >= 0 ? "+" : ""}${formatCurrency(v)}`}
+                />{" "}
+                (
+                <AnimatedNumber
+                  value={metrics.totalReturnPct}
+                  format={(v) => formatPct(v)}
+                />
+                )
               </span>
 
               {benchmarkDelta !== null && (
@@ -200,51 +261,77 @@ export function OverviewTab({
                   >
                     {formatPct(benchmarkDelta)}
                   </span>{" "}
-                  vs S&amp;P 500
+                  vs {benchmarkLabel}
                 </span>
               )}
             </div>
           </div>
 
           {/* 3 Quiet High-Signal KPIs */}
-          <div className="flex items-center divide-x divide-[var(--border-subtle)] bg-[var(--surface-bg)] rounded-xl border border-[var(--border-subtle)] px-1 py-2">
-            <div className="px-4 text-right">
-              <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                Annualized
+          <div className="grid grid-cols-3 w-full sm:w-auto sm:flex items-center divide-x divide-[var(--border-subtle)] bg-[var(--surface-bg)] rounded-xl border border-[var(--border-subtle)] px-1 py-2.5 sm:py-2">
+            <div className="px-2.5 sm:px-4 text-center sm:text-right">
+              <div className="inline-flex items-center justify-center sm:justify-end gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+                <span>Annualized</span>
+                <MetricInfo
+                  label="Annualized return (CAGR)"
+                  description="The steady yearly growth rate required to reach your final value over this period, smoothed across compounding."
+                  benchmark="S&P 500 long-term avg: ~10%/yr"
+                  align="left"
+                />
               </div>
               <div className="mt-0.5 font-mono text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-slate-50">
-                {formatPct(metrics.annualReturnPct)}
+                <AnimatedNumber
+                  value={metrics.annualReturnPct}
+                  format={(v) => formatPct(v)}
+                />
               </div>
             </div>
-            <div className="px-4 text-right">
-              <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                Max drawdown
+            <div className="px-2.5 sm:px-4 text-center sm:text-right">
+              <div className="inline-flex items-center justify-center sm:justify-end gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+                <span className="truncate">Max DD</span>
+                <MetricInfo
+                  label="Maximum drawdown"
+                  description="The largest peak-to-trough drop experienced during this window. Measures worst-case historical pain."
+                  benchmark="Lower is smoother; -15% to -35% is typical for equities"
+                />
               </div>
               <div className="mt-0.5 font-mono text-sm sm:text-base font-bold tabular-nums text-red-600 dark:text-red-400">
-                -{metrics.maxDrawdownPct.toFixed(1)}%
+                <AnimatedNumber
+                  value={metrics.maxDrawdownPct}
+                  format={(v) => `-${v.toFixed(1)}%`}
+                />
               </div>
             </div>
-            <div className="px-4 text-right">
-              <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                Sharpe
+            <div className="px-2.5 sm:px-4 text-center sm:text-right">
+              <div className="inline-flex items-center justify-center sm:justify-end gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+                <span>Sharpe</span>
+                <MetricInfo
+                  label="Sharpe ratio"
+                  description="Excess return earned per unit of total volatility. Higher values mean better risk-adjusted efficiency."
+                  benchmark="> 1.0 strong · > 1.5 very strong"
+                  align="right"
+                />
               </div>
               <div className="mt-0.5 font-mono text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-slate-50">
-                {metrics.sharpeRatio.toFixed(2)}
+                <AnimatedNumber
+                  value={metrics.sharpeRatio}
+                  format={(v) => v.toFixed(2)}
+                />
               </div>
             </div>
           </div>
         </div>
 
         {/* Chart Controls Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--border-subtle)]">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-4 border-t border-[var(--border-subtle)]">
           {/* Timeframe Pills */}
-          <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
+          <div className="grid grid-cols-5 sm:inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
             {TIME_RANGES.map((t) => (
               <button
                 key={t.value}
                 type="button"
                 onClick={() => onRangeChange(t.value)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-mono font-semibold text-center transition-all cursor-pointer ${
                   range === t.value
                     ? "bg-white dark:bg-[#1e2638] text-blue-600 dark:text-blue-400 shadow-xs"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
@@ -255,28 +342,52 @@ export function OverviewTab({
             ))}
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Sleek Benchmark Toggle Pill */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showBenchmark}
-              onClick={() => setShowBenchmark((s) => !s)}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all active:scale-[0.98] cursor-pointer ${
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            {/* Switchable Benchmark Pill */}
+            <div
+              className={`inline-flex items-center rounded-xl border transition-all shrink-0 ${
                 showBenchmark
                   ? "border-blue-500/30 bg-blue-50/70 dark:bg-blue-950/35 text-blue-700 dark:text-blue-300"
-                  : "border-[var(--border-subtle)] bg-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  : "border-[var(--border-subtle)] bg-transparent text-slate-500 dark:text-slate-400"
               }`}
             >
-              <span
-                className={`w-2 h-2 rounded-full transition-colors ${
-                  showBenchmark
-                    ? "bg-blue-600 dark:bg-blue-400"
-                    : "bg-slate-300 dark:bg-slate-600"
-                }`}
-              />
-              S&amp;P 500
-            </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showBenchmark}
+                aria-label={`Toggle ${benchmarkLabel} benchmark`}
+                onClick={() => setShowBenchmark((s) => !s)}
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 text-xs font-semibold cursor-pointer"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full transition-colors ${
+                    showBenchmark
+                      ? "bg-blue-600 dark:bg-blue-400"
+                      : "bg-slate-300 dark:bg-slate-600"
+                  }`}
+                />
+                <span className="sr-only">Toggle benchmark</span>
+              </button>
+              <select
+                aria-label="Select benchmark"
+                value={benchmarkSymbol}
+                onChange={(e) => {
+                  onBenchmarkChange(e.target.value);
+                  if (!showBenchmark) setShowBenchmark(true);
+                }}
+                className="bg-transparent pr-2 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer dark:bg-transparent"
+              >
+                {BENCHMARK_TICKERS.map((b) => (
+                  <option
+                    key={b.symbol}
+                    value={b.symbol}
+                    className="bg-white dark:bg-[#111622] text-slate-900 dark:text-slate-100"
+                  >
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {/* Segmented Chart Mode */}
             <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-xs">
@@ -291,7 +402,7 @@ export function OverviewTab({
                   key={tab.id}
                   type="button"
                   onClick={() => setChartView(tab.id)}
-                  className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                  className={`px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
                     chartView === tab.id
                       ? "bg-white dark:bg-[#1e2638] text-slate-900 dark:text-slate-50 shadow-xs"
                       : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -305,7 +416,7 @@ export function OverviewTab({
         </div>
 
         {/* Spacious Hero Chart */}
-        <div className="h-[340px] w-full">
+        <div className="h-[250px] sm:h-[340px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart
               data={equityCurve}
@@ -366,7 +477,13 @@ export function OverviewTab({
                   strokeWidth: 1,
                   strokeDasharray: "3 3",
                 }}
-                content={<OverviewTooltip chartView={chartView} />}
+                content={
+                  <OverviewTooltip
+                    chartView={chartView}
+                    benchmarkLabel={benchmarkLabel}
+                    benchmarkSymbol={benchmarkSymbol}
+                  />
+                }
               />
               {hasDca && chartView === "value" && (
                 <Area
@@ -436,7 +553,7 @@ export function OverviewTab({
             {showBenchmark && (
               <span className="inline-flex items-center gap-2">
                 <span className="w-3 h-0.5 border-t-2 border-dashed border-slate-400 inline-block" />
-                S&amp;P 500
+                {benchmarkLabel}
               </span>
             )}
             {hasDca && chartView === "value" && (
@@ -469,49 +586,158 @@ export function OverviewTab({
           </span>
         </div>
 
-        <div className="overflow-x-auto -mx-2 px-2">
+        {/* Zero-horizontal-scroll mobile cards */}
+        <div className="sm:hidden divide-y divide-[var(--border-subtle)]/70">
+          {visibleBreakdown.map((row) => (
+            <div key={row.symbol} className="py-3.5 first:pt-1 last:pb-0 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: row.color }}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-bold text-slate-900 dark:text-slate-50">
+                      {row.symbol}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {row.name}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <Sparkline
+                    data={row.sparkline}
+                    positive={row.totalReturnPct >= 0}
+                    width={54}
+                    height={20}
+                  />
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-mono text-xs tabular-nums font-bold ${
+                      row.totalReturnPct >= 0
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                        : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                    }`}
+                  >
+                    {formatPct(row.totalReturnPct)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-lg bg-[var(--surface-bg)] px-2.5 py-1.5 text-[11px]">
+                <div>
+                  <span className="text-slate-400 dark:text-slate-500">Weight </span>
+                  <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                    {row.weightPct.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="text-center">
+                  <span className="text-slate-400 dark:text-slate-500">CAGR </span>
+                  <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                    {formatPct(row.annualReturnPct)}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-slate-400 dark:text-slate-500">DD </span>
+                  <span className="font-mono font-semibold tabular-nums text-red-600 dark:text-red-400">
+                    -{row.maxDrawdownPct.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Tablet & Desktop Table */}
+        <div className="hidden sm:block overflow-x-auto -mx-2 px-2">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] text-slate-400 dark:text-slate-500">
-                <th className="pb-3 pr-4 font-semibold">Asset</th>
-                <th className="pb-3 px-3 font-semibold text-right">Weight</th>
-                <th className="pb-3 px-3 font-semibold text-right">
-                  Total return
+                <th className="pb-3 pr-3 font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => handleSort("symbol")}
+                    className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    Asset
+                    {sortKey === "symbol" &&
+                      (sortDir === "asc" ? (
+                        <CaretUp size={11} weight="bold" />
+                      ) : (
+                        <CaretDown size={11} weight="bold" />
+                      ))}
+                  </button>
                 </th>
-                <th className="pb-3 px-3 font-semibold text-right">
-                  Annualized
+                <th className="pb-3 px-2 font-semibold text-center hidden md:table-cell">
+                  Trend
                 </th>
-                <th className="pb-3 pl-3 font-semibold text-right">
-                  Max drawdown
-                </th>
+                {(
+                  [
+                    { key: "weightPct", label: "Weight", pad: "px-2.5" },
+                    { key: "totalReturnPct", label: "Return", pad: "px-2.5" },
+                    { key: "annualReturnPct", label: "CAGR", pad: "px-2.5" },
+                    { key: "maxDrawdownPct", label: "Max DD", pad: "pl-2.5" },
+                  ] as const
+                ).map((col) => (
+                  <th
+                    key={col.key}
+                    className={`pb-3 ${col.pad} font-semibold text-right whitespace-nowrap`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSort(col.key)}
+                      className={`inline-flex items-center justify-end gap-1 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer ${
+                        sortKey === col.key
+                          ? "text-slate-700 dark:text-slate-200"
+                          : ""
+                      }`}
+                    >
+                      {col.label}
+                      {sortKey === col.key &&
+                        (sortDir === "asc" ? (
+                          <CaretUp size={11} weight="bold" />
+                        ) : (
+                          <CaretDown size={11} weight="bold" />
+                        ))}
+                    </button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]/70">
-              {assetBreakdown.map((row) => (
+              {visibleBreakdown.map((row) => (
                 <tr
                   key={row.symbol}
                   className="hover:bg-[var(--surface-bg)]/80 transition-colors"
                 >
-                  <td className="py-3.5 pr-4">
-                    <div className="flex items-center gap-2.5">
+                  <td className="py-3 pr-3">
+                    <div className="flex items-center gap-2">
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: row.color }}
                       />
-                      <span className="font-mono font-bold text-slate-900 dark:text-slate-50">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-50 shrink-0">
                         {row.symbol}
                       </span>
                       <span
                         title={row.name}
-                        className="text-slate-500 dark:text-slate-400 truncate max-w-[260px]"
+                        className="text-slate-500 dark:text-slate-400 truncate max-w-[130px] xl:max-w-[190px]"
                       >
                         {row.name}
                       </span>
                     </div>
                   </td>
-                  <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                  <td className="py-3 px-2 text-center hidden md:table-cell">
+                    <Sparkline
+                      data={row.sparkline}
+                      positive={row.totalReturnPct >= 0}
+                      width={64}
+                      height={22}
+                    />
+                  </td>
+                  <td className="py-3 px-2.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center justify-end gap-2">
-                      <div className="hidden sm:block w-14 h-1.5 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
+                      <div className="hidden xl:block w-12 h-1.5 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
                         <div
                           className="h-full rounded-full"
                           style={{
@@ -525,7 +751,7 @@ export function OverviewTab({
                       </span>
                     </div>
                   </td>
-                  <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                  <td className="py-3 px-2.5 text-right whitespace-nowrap">
                     <span
                       className={`inline-block px-2 py-0.5 rounded-md font-mono tabular-nums font-semibold ${
                         row.totalReturnPct >= 0
@@ -536,10 +762,10 @@ export function OverviewTab({
                       {formatPct(row.totalReturnPct)}
                     </span>
                   </td>
-                  <td className="py-3.5 px-3 text-right font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  <td className="py-3 px-2.5 text-right font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
                     {formatPct(row.annualReturnPct)}
                   </td>
-                  <td className="py-3.5 pl-3 text-right font-mono tabular-nums font-medium text-red-600 dark:text-red-400 whitespace-nowrap">
+                  <td className="py-3 pl-2.5 text-right font-mono tabular-nums font-medium text-red-600 dark:text-red-400 whitespace-nowrap">
                     -{row.maxDrawdownPct.toFixed(1)}%
                   </td>
                 </tr>
@@ -547,6 +773,20 @@ export function OverviewTab({
             </tbody>
           </table>
         </div>
+
+        {sortedBreakdown.length > 8 && (
+          <div className="mt-3 pt-3 border-t border-[var(--border-subtle)] text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllHoldings((s) => !s)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
+            >
+              {showAllHoldings
+                ? "Show top 8 holdings"
+                : `Show all ${sortedBreakdown.length} holdings`}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -162,6 +162,23 @@ input[type="range"].weight-slider::-moz-range-thumb {
     box-shadow 0.14s ease;
 }
 
+/* Larger touch targets for sliders on phones & tablets */
+@media (pointer: coarse) {
+  input[type="range"].weight-slider {
+    height: 8px;
+  }
+  input[type="range"].weight-slider::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    border-width: 3px;
+  }
+  input[type="range"].weight-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-width: 3px;
+  }
+}
+
 /* Hide number input spinners */
 input[type="number"].no-spinner::-webkit-inner-spin-button,
 input[type="number"].no-spinner::-webkit-outer-spin-button {

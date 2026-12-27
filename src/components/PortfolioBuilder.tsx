@@ -1,18 +1,23 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  ArrowsDownUp,
   CaretDown,
   Check,
   CheckCircle,
+  ClipboardText,
+  Funnel,
   MagnifyingGlass,
   Plus,
+  Rows,
   Scales,
   SlidersHorizontal,
   Sparkle,
   Trash,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import { Holding, RebalanceFrequency } from "@/lib/quant/types";
 import { PORTFOLIO_PRESETS } from "@/lib/quant/presets";
@@ -30,10 +35,12 @@ interface PortfolioBuilderProps {
   holdings: Holding[];
   onAddHolding: (symbol: string, name?: string) => void;
   onRemoveHolding: (symbol: string) => void;
+  onRemoveZeroWeight: () => void;
   onWeightChange: (symbol: string, weight: number) => void;
   onEqualize: () => void;
   onNormalize: () => void;
   onApplyPreset: (presetId: string) => void;
+  onBulkImport: (entries: Array<{ symbol: string; weight: number }>) => void;
   activePresetId: string | null;
   initialCapital: number;
   onInitialCapitalChange: (val: number) => void;
@@ -64,10 +71,12 @@ export function PortfolioBuilder({
   holdings,
   onAddHolding,
   onRemoveHolding,
+  onRemoveZeroWeight,
   onWeightChange,
   onEqualize,
   onNormalize,
   onApplyPreset,
+  onBulkImport,
   activePresetId,
   initialCapital,
   onInitialCapitalChange,
@@ -82,13 +91,86 @@ export function PortfolioBuilder({
   const [isSearching, setIsSearching] = useState(false);
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [isParamsOpen, setIsParamsOpen] = useState(false);
+  const [sortMode, setSortMode] = useState<"default" | "weight" | "alpha">(
+    "default"
+  );
+  const [isCompact, setIsCompact] = useState(false);
+  const [holdingFilter, setHoldingFilter] = useState("");
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
 
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const templateMenuRef = useRef<HTMLDivElement>(null);
 
   const totalWeight = holdings.reduce((sum, h) => sum + h.weight, 0);
   const isBalanced = Math.abs(totalWeight - 100) < 0.5;
+  const zeroWeightCount = holdings.filter((h) => h.weight <= 0).length;
   const existingSymbols = new Set(holdings.map((h) => h.symbol));
+
+  const displayedHoldings = useMemo(() => {
+    const q = holdingFilter.trim().toLowerCase();
+    const filtered = q
+      ? holdings.filter(
+          (h) =>
+            h.symbol.toLowerCase().includes(q) ||
+            h.name.toLowerCase().includes(q)
+        )
+      : holdings;
+    if (sortMode === "weight") {
+      return [...filtered].sort((a, b) => b.weight - a.weight);
+    }
+    if (sortMode === "alpha") {
+      return [...filtered].sort((a, b) => a.symbol.localeCompare(b.symbol));
+    }
+    return filtered;
+  }, [holdings, sortMode, holdingFilter]);
+
+  const handleSubmitImport = (e: React.FormEvent) => {
+    e.preventDefault();
+    const tokens = importText
+      .split(/[\n,;]+/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const parsed: Array<{ symbol: string; weight: number }> = [];
+    const seen = new Set<string>();
+    for (const token of tokens) {
+      // Matches "VTI 40", "VTI:40%", "VTI = 40.5", or just "VTI"
+      const match = token.match(
+        /^([A-Za-z0-9.\-^=]{1,12})(?:[\s:=]+([0-9]+(?:\.[0-9]+)?)%?)?$/
+      );
+      if (!match) continue;
+      const symbol = match[1].toUpperCase();
+      if (seen.has(symbol)) continue;
+      seen.add(symbol);
+      const rawWeight = match[2] !== undefined ? Number(match[2]) : NaN;
+      parsed.push({
+        symbol,
+        weight: Number.isFinite(rawWeight)
+          ? Math.max(0, Math.min(100, rawWeight))
+          : -1,
+      });
+    }
+
+    if (parsed.length === 0) return;
+
+    // If weights were omitted, distribute equally
+    const hasMissing = parsed.some((p) => p.weight < 0);
+    const finalized = hasMissing
+      ? parsed.map((p, idx) => {
+          const base = Math.floor(1000 / parsed.length) / 10;
+          const rem = Number((100 - base * parsed.length).toFixed(1));
+          return {
+            symbol: p.symbol,
+            weight: idx === 0 ? Number((base + rem).toFixed(1)) : base,
+          };
+        })
+      : parsed;
+
+    onBulkImport(finalized);
+    setImportText("");
+    setIsImportOpen(false);
+  };
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -172,13 +254,27 @@ export function PortfolioBuilder({
             </h2>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setIsImportOpen((o) => !o)}
+              title="Paste or bulk import tickers"
+              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium transition-all active:scale-[0.97] cursor-pointer ${
+                isImportOpen
+                  ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[var(--surface-subtle)]"
+              }`}
+            >
+              <ClipboardText size={13} />
+              <span className="hidden xl:inline">Paste</span>
+            </button>
+
             <button
               type="button"
               onClick={onEqualize}
               disabled={holdings.length === 0}
               title="Split weights equally"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[var(--surface-subtle)] disabled:opacity-40 transition-all active:scale-[0.97] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[var(--surface-subtle)] disabled:opacity-40 transition-all active:scale-[0.97] cursor-pointer"
             >
               <Scales size={13} />
               Equal
@@ -264,6 +360,59 @@ export function PortfolioBuilder({
             </div>
           </div>
         </div>
+
+        {/* Bulk Paste / Import Drawer */}
+        <AnimatePresence initial={false}>
+          {isImportOpen && (
+            <motion.form
+              onSubmit={handleSubmitImport}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.16 }}
+              className="overflow-hidden"
+            >
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)] p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                    Bulk paste tickers (up to 50)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsImportOpen(false)}
+                    aria-label="Close bulk import"
+                    className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  placeholder="VTI 30, VXUS 20, BND 20, QQQ 15, GLD 15&#10;or one ticker per line (weights optional)"
+                  className="w-full px-2.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-white dark:bg-[#0d111a] font-mono text-[11px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 resize-none"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsImportOpen(false)}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!importText.trim()}
+                    className="px-3 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 cursor-pointer"
+                  >
+                    Import portfolio
+                  </button>
+                </div>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
 
         {/* Ticker Search */}
         <div ref={searchBoxRef} className="relative">
@@ -410,19 +559,30 @@ export function PortfolioBuilder({
               </span>
             </div>
 
-            {!isBalanced && holdings.length > 0 ? (
-              <button
-                type="button"
-                onClick={onNormalize}
-                className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
-              >
-                Auto-fit 100%
-              </button>
-            ) : (
-              <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                {formatCurrency(initialCapital)}
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {zeroWeightCount > 0 && zeroWeightCount < holdings.length && (
+                <button
+                  type="button"
+                  onClick={onRemoveZeroWeight}
+                  className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--surface-subtle)] text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+                >
+                  Remove 0% ({zeroWeightCount})
+                </button>
+              )}
+              {!isBalanced && holdings.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={onNormalize}
+                  className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
+                >
+                  Auto-fit 100%
+                </button>
+              ) : (
+                <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                  {formatCurrency(initialCapital)}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="h-2 w-full rounded-full bg-[var(--surface-subtle)] overflow-hidden flex gap-[2px] p-[2px]">
@@ -446,26 +606,175 @@ export function PortfolioBuilder({
           </div>
         </div>
 
-        {/* Consumer-Grade Holdings Slider List */}
+        {/* Large-Portfolio Controls (appears automatically at 6+ holdings) */}
+        {holdings.length >= 6 && (
+          <div className="space-y-2 pt-0.5">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() =>
+                  setSortMode((m) =>
+                    m === "default"
+                      ? "weight"
+                      : m === "weight"
+                      ? "alpha"
+                      : "default"
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--surface-subtle)] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 font-medium transition-colors cursor-pointer"
+              >
+                <ArrowsDownUp size={12} />
+                <span>
+                  Sort:{" "}
+                  {sortMode === "default"
+                    ? "Added"
+                    : sortMode === "weight"
+                    ? "Weight ↓"
+                    : "A–Z"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsCompact((c) => !c)}
+                aria-pressed={isCompact}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                  isCompact
+                    ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300"
+                    : "bg-[var(--surface-subtle)] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100"
+                }`}
+              >
+                <Rows size={12} />
+                <span>{isCompact ? "Compact" : "Standard"}</span>
+              </button>
+            </div>
+
+            {holdings.length >= 10 && (
+              <div className="relative flex items-center">
+                <Funnel
+                  size={12}
+                  className="absolute left-2.5 text-slate-400 dark:text-slate-500 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={holdingFilter}
+                  onChange={(e) => setHoldingFilter(e.target.value)}
+                  placeholder={`Filter ${holdings.length} holdings...`}
+                  className="w-full pl-7 pr-7 py-1.5 text-[11px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-bg)] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                />
+                {holdingFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setHoldingFilter("")}
+                    aria-label="Clear filter"
+                    className="absolute right-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Consumer-Grade Holdings Slider List (scroll-bounded on desktop, zero horizontal overflow) */}
         {holdings.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[var(--border-strong)] py-9 px-4 text-center bg-[var(--surface-bg)]/50">
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
               No holdings yet
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Search a stock or ETF above, or pick a starter template.
+              Search a stock or ETF above, paste a list, or pick a template.
             </p>
           </div>
+        ) : displayedHoldings.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] py-6 px-3 text-center text-xs text-slate-500 dark:text-slate-400">
+            No holdings match &ldquo;{holdingFilter}&rdquo;
+          </div>
         ) : (
-          <div className="space-y-3 pt-0.5">
-            {holdings.map((h) => {
+          <div
+            className={`${
+              isCompact ? "space-y-1" : "space-y-2.5"
+            } pt-0.5 lg:max-h-[calc(100dvh-390px)] lg:overflow-y-auto overflow-x-hidden lg:pr-1`}
+          >
+            {displayedHoldings.map((h) => {
               const effectiveShare =
                 totalWeight > 0 ? h.weight / totalWeight : 0;
               const dollarValue = initialCapital * effectiveShare;
+
+              if (isCompact) {
+                return (
+                  <div
+                    key={h.symbol}
+                    className="group rounded-lg px-2 py-1.5 hover:bg-[var(--surface-bg)]/90 transition-colors flex items-center gap-2"
+                  >
+                    <span
+                      className="w-1 h-4 rounded-full shrink-0"
+                      style={{ backgroundColor: h.color }}
+                    />
+                    <span
+                      title={`${h.name} (${formatCurrency(dollarValue)})`}
+                      className="font-mono text-xs font-bold text-slate-900 dark:text-slate-50 w-12 shrink-0 truncate"
+                    >
+                      {h.symbol}
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      aria-label={`${h.symbol} allocation slider`}
+                      value={h.weight}
+                      onChange={(e) =>
+                        onWeightChange(h.symbol, Number(e.target.value))
+                      }
+                      style={
+                        {
+                          "--slider-color": h.color,
+                          "--slider-pct": `${Math.min(100, Math.max(0, h.weight))}%`,
+                        } as React.CSSProperties
+                      }
+                      className="weight-slider flex-1 min-w-0"
+                    />
+                    <div className="relative flex items-center shrink-0">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        aria-label={`${h.symbol} weight percentage`}
+                        value={Math.round(h.weight * 10) / 10}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          onWeightChange(
+                            h.symbol,
+                            Number.isFinite(v)
+                              ? Math.max(0, Math.min(100, v))
+                              : 0
+                          );
+                        }}
+                        className="no-spinner w-13 pr-4 pl-1.5 py-0.5 text-right font-mono text-[11px] font-bold tabular-nums rounded-md border border-[var(--border-subtle)] hover:border-[var(--border-strong)] focus:border-blue-500 bg-white dark:bg-[#0d111a] text-slate-900 dark:text-slate-50 focus:outline-none"
+                      />
+                      <span className="absolute right-1.5 text-[10px] font-mono text-slate-400 pointer-events-none">
+                        %
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveHolding(h.symbol)}
+                      aria-label={`Remove ${h.symbol}`}
+                      className="p-1 rounded-md text-slate-300 dark:text-slate-600 opacity-60 group-hover:opacity-100 hover:text-red-600 dark:hover:text-red-400 transition-all cursor-pointer shrink-0"
+                    >
+                      <Trash size={12} />
+                    </button>
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={h.symbol}
-                  className="group rounded-xl p-2.5 -mx-2.5 hover:bg-[var(--surface-bg)]/90 transition-colors space-y-2.5"
+                  className="group rounded-xl p-2 hover:bg-[var(--surface-bg)]/90 transition-colors space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">

@@ -15,6 +15,12 @@ export const ASSET_COLORS = [
   "#475569", // Steel Slate
   "#0f766e", // Deep Pine Teal
   "#b45309", // Warm Ochre
+  "#059669", // Emerald
+  "#e11d48", // Crimson Rose
+  "#6366f1", // Periwinkle Indigo
+  "#0891b2", // Deep Cyan
+  "#9333ea", // Amethyst
+  "#65a30d", // Olive Moss
 ];
 
 export const CURATED_SYMBOLS: SymbolInfo[] = [

@@ -1,19 +1,22 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Area,
   ComposedChart,
   CartesianGrid,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { ArrowsClockwise, DiceFive } from "@phosphor-icons/react";
+import { ArrowsClockwise, DiceFive, Target } from "@phosphor-icons/react";
 import { MonteCarloResult } from "@/lib/quant/types";
 import { formatCurrency, formatPct } from "@/lib/format";
+import { AnimatedNumber } from "./ui/AnimatedNumber";
+import { MetricInfo } from "./ui/MetricInfo";
 
 interface MonteCarloTabProps {
   result: MonteCarloResult | null;
@@ -98,6 +101,19 @@ export function MonteCarloTab({
   onSimulationsChange,
   onRerun,
 }: MonteCarloTabProps) {
+  const [goalInput, setGoalInput] = useState<string>("");
+
+  const goalAmount = useMemo(() => {
+    const cleaned = Number(goalInput.replace(/[^0-9.]/g, ""));
+    return Number.isFinite(cleaned) && cleaned > 0 ? cleaned : null;
+  }, [goalInput]);
+
+  const goalProbabilityPct = useMemo(() => {
+    if (!result || !goalAmount || result.finalValues.length === 0) return null;
+    const hits = result.finalValues.filter((v) => v >= goalAmount).length;
+    return Number(((hits / result.finalValues.length) * 100).toFixed(1));
+  }, [result, goalAmount]);
+
   // Build true range-band data so shading ONLY fills between P10-P90 and P25-P75 (never down to $0)
   const chartData = useMemo(() => {
     if (!result) return [];
@@ -130,7 +146,7 @@ export function MonteCarloTab({
   return (
     <div className="space-y-6">
       {/* Unified Controls + Risk KPI Strip */}
-      <div className="surface-card rounded-2xl overflow-hidden divide-y divide-[var(--border-subtle)]">
+      <div className="surface-card rounded-2xl divide-y divide-[var(--border-subtle)]">
         <div className="p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
@@ -205,10 +221,17 @@ export function MonteCarloTab({
               Median outcome (50th)
             </div>
             <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-              {formatCurrency(stats.medianFinalValue)}
+              <AnimatedNumber
+                value={stats.medianFinalValue}
+                format={(v) => formatCurrency(v)}
+              />
             </div>
             <div className="mt-1.5 text-[11px] font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-              {formatPct(stats.medianReturnPct)} projected
+              <AnimatedNumber
+                value={stats.medianReturnPct}
+                format={(v) => formatPct(v)}
+              />{" "}
+              projected
             </div>
           </div>
 
@@ -217,7 +240,10 @@ export function MonteCarloTab({
               Probability of profit
             </div>
             <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-              {stats.probabilityOfGainPct.toFixed(1)}%
+              <AnimatedNumber
+                value={stats.probabilityOfGainPct}
+                format={(v) => `${v.toFixed(1)}%`}
+              />
             </div>
             <div className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
               Above {formatCurrency(result.initialCapital)}
@@ -229,7 +255,10 @@ export function MonteCarloTab({
               Strong upside (90th)
             </div>
             <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-              {formatCurrency(stats.p90FinalValue)}
+              <AnimatedNumber
+                value={stats.p90FinalValue}
+                format={(v) => formatCurrency(v)}
+              />
             </div>
             <div className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
               Top 10% market scenario
@@ -237,11 +266,20 @@ export function MonteCarloTab({
           </div>
 
           <div className="p-5">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Downside risk (95% VaR)
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>Downside risk (95% VaR)</span>
+              <MetricInfo
+                label="95% Value at Risk (VaR)"
+                description="The portfolio value threshold exceeded in 95% of simulated paths. CVaR (below) averages the worst 5% of outcomes."
+                benchmark="Stress-test floor for adverse markets"
+                align="right"
+              />
             </div>
             <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-red-600 dark:text-red-400">
-              {formatCurrency(stats.var95Value)}
+              <AnimatedNumber
+                value={stats.var95Value}
+                format={(v) => formatCurrency(v)}
+              />
             </div>
             <div className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
               Worst 5% avg: {formatCurrency(stats.cvar95Value)}
@@ -252,15 +290,48 @@ export function MonteCarloTab({
 
       {/* Percentile Fan Chart (True Bounded Confidence Bands) */}
       <div className="surface-card rounded-2xl p-5 sm:p-6">
-        <div className="mb-4">
-          <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            Projected wealth cone (10th to 90th percentile)
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Shaded bands span the 10th–90th and 25th–75th percentile outcomes
-            over the next {horizonYears}{" "}
-            {horizonYears === 1 ? "year" : "years"}
-          </p>
+        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              Projected wealth cone (10th to 90th percentile)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Shaded bands span the 10th–90th and 25th–75th percentile outcomes
+              over the next {horizonYears}{" "}
+              {horizonYears === 1 ? "year" : "years"}
+            </p>
+          </div>
+
+          {/* Optional Target Goal Overlay */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative flex items-center">
+              <Target
+                size={14}
+                weight="duotone"
+                className="absolute left-2.5 text-amber-600 dark:text-amber-400 pointer-events-none"
+              />
+              <input
+                type="number"
+                min={0}
+                step={10000}
+                value={goalInput}
+                onChange={(e) => setGoalInput(e.target.value)}
+                aria-label="Target wealth goal in dollars"
+                placeholder={`Goal (e.g. ${Math.round(result.initialCapital * 1.5)})`}
+                className="no-spinner w-44 pl-8 pr-2.5 py-1.5 font-mono text-xs font-semibold tabular-nums rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)] text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0d111a] focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-all"
+              />
+            </div>
+            {goalProbabilityPct !== null && goalAmount !== null && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-500/30 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                <span className="font-mono font-bold tabular-nums">
+                  {goalProbabilityPct.toFixed(1)}%
+                </span>
+                <span className="text-[11px] font-medium">
+                  chance of {formatCurrency(goalAmount, true)}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="h-[330px] w-full">
@@ -336,6 +407,21 @@ export function MonteCarloTab({
                 dot={false}
                 isAnimationActive={false}
               />
+              {goalAmount !== null && (
+                <ReferenceLine
+                  y={goalAmount}
+                  stroke="#d97706"
+                  strokeWidth={1.75}
+                  strokeDasharray="5 4"
+                  label={{
+                    value: `Goal ${formatCurrency(goalAmount, true)}`,
+                    position: "insideTopRight",
+                    fill: "#d97706",
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                />
+              )}
             </ComposedChart>
           </ResponsiveContainer>
         </div>

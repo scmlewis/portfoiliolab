@@ -163,7 +163,7 @@ export async function GET(request: NextRequest) {
         .map(sanitizeSymbol)
         .filter((s) => s.length > 0)
     )
-  ).slice(0, 20);
+  ).slice(0, 50);
 
   if (symbols.length === 0) {
     return NextResponse.json(
@@ -172,13 +172,20 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const results = await Promise.all(
-    symbols.map(async (symbol) => {
-      const live = await fetchYahooSymbol(symbol, range);
-      if (live) return live;
-      return generateFallbackSeries(symbol, range);
-    })
-  );
+  // Fetch in chunks of 10 to avoid upstream rate spikes on large portfolios
+  const results: MarketSeries[] = [];
+  const CHUNK_SIZE = 10;
+  for (let i = 0; i < symbols.length; i += CHUNK_SIZE) {
+    const chunk = symbols.slice(i, i + CHUNK_SIZE);
+    const chunkResults = await Promise.all(
+      chunk.map(async (symbol) => {
+        const live = await fetchYahooSymbol(symbol, range);
+        if (live) return live;
+        return generateFallbackSeries(symbol, range);
+      })
+    );
+    results.push(...chunkResults);
+  }
 
   const series: Record<string, MarketSeries> = {};
   const simulatedSymbols: string[] = [];

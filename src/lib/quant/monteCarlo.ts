@@ -187,6 +187,7 @@ export function runMonteCarloSimulation(
     horizonYears,
     initialCapital,
     paths,
+    finalValues: sortedFinals,
     stats: {
       medianFinalValue: Math.round(medianFinal),
       meanFinalValue: Math.round(meanFinal),
