@@ -32,6 +32,7 @@ import { PORTFOLIO_PRESETS } from "@/lib/quant/presets";
 import { ASSET_COLORS, BENCHMARK_TICKERS, getSymbolName } from "@/lib/symbols";
 import {
   runPortfolioBacktest,
+  runPortfolioComparison,
   runStrategyComparison,
 } from "@/lib/quant/backtester";
 import { runPortfolioOptimization } from "@/lib/quant/optimizer";
@@ -42,7 +43,7 @@ import { OverviewTab } from "./OverviewTab";
 import { AnalyticsTab } from "./AnalyticsTab";
 import { OptimizeTab } from "./OptimizeTab";
 import { MonteCarloTab } from "./MonteCarloTab";
-import { CompareTab } from "./CompareTab";
+import { ComparePortfolioOption, CompareTab } from "./CompareTab";
 import { CommandPalette } from "./CommandPalette";
 
 type ActiveTab = "overview" | "analytics" | "optimize" | "montecarlo" | "compare";
@@ -82,9 +83,13 @@ export function PortfolioWorkbench() {
   const [range, setRange] = useState<TimeRange>("3y");
   const [initialCapital, setInitialCapital] = useState<number>(100000);
   const [monthlyContribution, setMonthlyContribution] = useState<number>(0);
+  const [inflationAdjusted, setInflationAdjusted] = useState<boolean>(false);
   const [rebalance, setRebalance] = useState<RebalanceFrequency>("quarterly");
   const [benchmarkSymbol, setBenchmarkSymbol] = useState<string>("SPY");
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
+  const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([
+    "preset:classic-60-40",
+  ]);
 
   const [seriesCache, setSeriesCache] = useState<Record<string, PriceSeries>>(
     {}
@@ -185,11 +190,15 @@ export function PortfolioWorkbench() {
       const cap = Number(params.get("cap"));
       if (Number.isFinite(cap) && cap >= 1000) setInitialCapital(cap);
       const dca = Number(params.get("dca"));
-      if (Number.isFinite(dca) && dca >= 0) setMonthlyContribution(dca);
+      if (Number.isFinite(dca)) setMonthlyContribution(dca);
+      if (params.get("real") === "1") setInflationAdjusted(true);
       const r = params.get("r") as TimeRange | null;
-      if (r && ["6mo", "1y", "3y", "5y", "10y"].includes(r)) setRange(r);
+      if (r && ["6mo", "1y", "3y", "5y", "10y", "max"].includes(r)) setRange(r);
       const reb = params.get("reb") as RebalanceFrequency | null;
-      if (reb && ["never", "monthly", "quarterly", "annually"].includes(reb)) {
+      if (
+        reb &&
+        ["never", "monthly", "quarterly", "annually", "threshold5"].includes(reb)
+      ) {
         setRebalance(reb);
       }
       const bm = params.get("bm")?.toUpperCase();
@@ -217,12 +226,57 @@ export function PortfolioWorkbench() {
     localStorage.setItem(THEME_KEY, next ? "dark" : "light");
   };
 
-  // Fetch only user holdings + selected benchmark (lean & fast)
+  const compareOptions = useMemo<ComparePortfolioOption[]>(() => {
+    const presetOpts: ComparePortfolioOption[] = PORTFOLIO_PRESETS.map((p) => ({
+      id: `preset:${p.id}`,
+      name: p.name,
+      group: "Preset",
+    }));
+    const savedOpts: ComparePortfolioOption[] = savedPortfolios.map((s) => ({
+      id: `saved:${s.id}`,
+      name: s.name,
+      group: "Saved",
+    }));
+    return [...savedOpts, ...presetOpts];
+  }, [savedPortfolios]);
+
+  const handleToggleCompareId = useCallback((id: string) => {
+    setSelectedCompareIds((prev) =>
+      prev.includes(id)
+        ? prev.filter((x) => x !== id)
+        : prev.length < 2
+        ? [...prev, id]
+        : prev
+    );
+  }, []);
+
+  // Fetch user holdings + benchmark (+ comparison portfolio tickers when on Compare tab)
   const requiredSymbols = useMemo(() => {
     const set = new Set<string>(holdings.map((h) => h.symbol));
     set.add(benchmarkSymbol);
+    if (activeTab === "compare") {
+      for (const cid of selectedCompareIds) {
+        if (cid.startsWith("preset:")) {
+          const preset = PORTFOLIO_PRESETS.find(
+            (p) => p.id === cid.slice("preset:".length)
+          );
+          preset?.holdings.forEach((h) => set.add(h.symbol));
+        } else if (cid.startsWith("saved:")) {
+          const saved = savedPortfolios.find(
+            (s) => s.id === cid.slice("saved:".length)
+          );
+          saved?.holdings.forEach((h) => set.add(h.symbol));
+        }
+      }
+    }
     return Array.from(set);
-  }, [holdings, benchmarkSymbol]);
+  }, [
+    holdings,
+    benchmarkSymbol,
+    activeTab,
+    selectedCompareIds,
+    savedPortfolios,
+  ]);
 
   const benchmarkLabel = useMemo(
     () =>
@@ -308,7 +362,8 @@ export function PortfolioWorkbench() {
         initialCapital,
         rebalance,
         benchmarkSymbol,
-        monthlyContribution
+        monthlyContribution,
+        inflationAdjusted
       ),
     [
       holdings,
@@ -317,6 +372,7 @@ export function PortfolioWorkbench() {
       rebalance,
       benchmarkSymbol,
       monthlyContribution,
+      inflationAdjusted,
     ]
   );
 
@@ -336,7 +392,9 @@ export function PortfolioWorkbench() {
       currentSeriesMap,
       initialCapital,
       mcHorizon,
-      mcSims
+      mcSims,
+      monthlyContribution,
+      inflationAdjusted
     );
   }, [
     activeTab,
@@ -346,6 +404,8 @@ export function PortfolioWorkbench() {
     mcHorizon,
     mcSims,
     mcSeed,
+    monthlyContribution,
+    inflationAdjusted,
   ]);
 
   const strategyComparison = useMemo(
@@ -355,11 +415,93 @@ export function PortfolioWorkbench() {
             holdings,
             currentSeriesMap,
             initialCapital,
-            benchmarkSymbol
+            benchmarkSymbol,
+            inflationAdjusted
           )
         : [],
-    [activeTab, holdings, currentSeriesMap, initialCapital, benchmarkSymbol]
+    [
+      activeTab,
+      holdings,
+      currentSeriesMap,
+      initialCapital,
+      benchmarkSymbol,
+      inflationAdjusted,
+    ]
   );
+
+  const portfolioComparison = useMemo(() => {
+    if (activeTab !== "compare" || holdings.length === 0) return [];
+    const compareColors = ["#0d9488", "#d97706"];
+    const entries: Array<{
+      id: string;
+      name: string;
+      description: string;
+      color: string;
+      holdings: Array<{ symbol: string; weight: number }>;
+    }> = [
+      {
+        id: "current-portfolio",
+        name: `${activePortfolioName} (Current)`,
+        description: `${holdings.length} holdings · active allocation`,
+        color: "#2563eb",
+        holdings: holdings.map((h) => ({ symbol: h.symbol, weight: h.weight })),
+      },
+    ];
+
+    selectedCompareIds.forEach((cid, idx) => {
+      const color = compareColors[idx % compareColors.length];
+      if (cid.startsWith("preset:")) {
+        const preset = PORTFOLIO_PRESETS.find(
+          (p) => p.id === cid.slice("preset:".length)
+        );
+        if (preset) {
+          entries.push({
+            id: cid,
+            name: preset.name,
+            description: preset.tagline,
+            color,
+            holdings: preset.holdings,
+          });
+        }
+      } else if (cid.startsWith("saved:")) {
+        const saved = savedPortfolios.find(
+          (s) => s.id === cid.slice("saved:".length)
+        );
+        if (saved) {
+          entries.push({
+            id: cid,
+            name: saved.name,
+            description: `Saved snapshot · ${saved.holdings.length} holdings`,
+            color,
+            holdings: saved.holdings.map((h) => ({
+              symbol: h.symbol,
+              weight: h.weight,
+            })),
+          });
+        }
+      }
+    });
+
+    return runPortfolioComparison(
+      entries,
+      currentSeriesMap,
+      initialCapital,
+      rebalance,
+      monthlyContribution,
+      inflationAdjusted
+    );
+  }, [
+    activeTab,
+    holdings,
+    activePortfolioName,
+    selectedCompareIds,
+    savedPortfolios,
+    currentSeriesMap,
+    initialCapital,
+    rebalance,
+    monthlyContribution,
+    inflationAdjusted,
+  ]);
 
   const handleAddHolding = useCallback((rawSymbol: string, name?: string) => {
     const symbol = rawSymbol.trim().toUpperCase();
@@ -583,6 +725,7 @@ export function PortfolioWorkbench() {
       savedAt: new Date().toLocaleDateString(),
       initialCapital,
       monthlyContribution,
+      inflationAdjusted,
       range,
       rebalance,
       holdings,
@@ -599,6 +742,7 @@ export function PortfolioWorkbench() {
     setHoldings(saved.holdings);
     setInitialCapital(saved.initialCapital);
     setMonthlyContribution(saved.monthlyContribution ?? 0);
+    setInflationAdjusted(Boolean(saved.inflationAdjusted));
     setRange(saved.range);
     setRebalance(saved.rebalance);
     setActivePresetId(null);
@@ -632,7 +776,8 @@ export function PortfolioWorkbench() {
         .join(",")
     );
     params.set("cap", String(initialCapital));
-    if (monthlyContribution > 0) params.set("dca", String(monthlyContribution));
+    if (monthlyContribution !== 0) params.set("dca", String(monthlyContribution));
+    if (inflationAdjusted) params.set("real", "1");
     params.set("r", range);
     params.set("reb", rebalance);
     if (benchmarkSymbol !== "SPY") params.set("bm", benchmarkSymbol);
@@ -650,6 +795,7 @@ export function PortfolioWorkbench() {
     holdings,
     initialCapital,
     monthlyContribution,
+    inflationAdjusted,
     range,
     rebalance,
     benchmarkSymbol,
@@ -913,8 +1059,18 @@ export function PortfolioWorkbench() {
                     {formatCurrency(monthlyContribution)}/mo
                   </span>
                 </>
+              )}
+              {monthlyContribution < 0 && (
+                <>
+                  {" "}
+                  −{" "}
+                  <span className="font-mono font-medium text-amber-700 dark:text-amber-300">
+                    {formatCurrency(Math.abs(monthlyContribution))}/mo
+                  </span>
+                </>
               )}{" "}
               against the {benchmarkLabel} benchmark
+              {inflationAdjusted && " · Real (CPI-adjusted)"}
             </p>
           </div>
 
@@ -989,6 +1145,8 @@ export function PortfolioWorkbench() {
               onMonthlyContributionChange={setMonthlyContribution}
               rebalance={rebalance}
               onRebalanceChange={setRebalance}
+              inflationAdjusted={inflationAdjusted}
+              onInflationAdjustedChange={setInflationAdjusted}
             />
           </div>
 
@@ -1041,7 +1199,14 @@ export function PortfolioWorkbench() {
                 )}
 
                 {activeTab === "compare" && (
-                  <CompareTab items={strategyComparison} />
+                  <CompareTab
+                    strategyItems={strategyComparison}
+                    portfolioItems={portfolioComparison}
+                    compareOptions={compareOptions}
+                    selectedCompareIds={selectedCompareIds}
+                    onToggleCompareId={handleToggleCompareId}
+                    isLoadingCompare={isLoadingData}
+                  />
                 )}
               </motion.div>
             </AnimatePresence>

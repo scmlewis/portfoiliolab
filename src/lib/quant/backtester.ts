@@ -9,12 +9,68 @@ import {
   MonthlyReturnRow,
   PriceSeries,
   RebalanceFrequency,
+  RollingReturnPoint,
+  RollingReturnWindow,
   StrategyComparisonItem,
+  StressTestScenario,
 } from "./types";
 
 const TRADING_DAYS_PER_YEAR = 252;
 const TRADING_DAYS_PER_MONTH = 21;
 const RISK_FREE_RATE = 0.04; // 4% annual risk-free benchmark
+export const ANNUAL_INFLATION_RATE = 0.028; // 2.8% baseline annual CPI deflator
+const DRIFT_THRESHOLD = 0.05; // +/-5% absolute weight drift band
+
+const HISTORICAL_CRISES: Array<{
+  id: string;
+  name: string;
+  period: string;
+  start: string;
+  end: string;
+}> = [
+  {
+    id: "gfc-2008",
+    name: "2008 Financial Crisis",
+    period: "Oct 2007 – Mar 2009",
+    start: "2007-10-09",
+    end: "2009-03-09",
+  },
+  {
+    id: "euro-2011",
+    name: "2011 Debt & Downgrade",
+    period: "May – Oct 2011",
+    start: "2011-05-02",
+    end: "2011-10-03",
+  },
+  {
+    id: "q4-2018",
+    name: "2018 Q4 Rate Selloff",
+    period: "Sep – Dec 2018",
+    start: "2018-09-20",
+    end: "2018-12-24",
+  },
+  {
+    id: "covid-2020",
+    name: "2020 COVID-19 Crash",
+    period: "Feb – Mar 2020",
+    start: "2020-02-19",
+    end: "2020-03-23",
+  },
+  {
+    id: "bear-2022",
+    name: "2022 Inflation & Rate Bear",
+    period: "Jan – Oct 2022",
+    start: "2022-01-03",
+    end: "2022-10-12",
+  },
+  {
+    id: "tariff-2025",
+    name: "2025 Tariff Selloff",
+    period: "Feb – Apr 2025",
+    start: "2025-02-19",
+    end: "2025-04-08",
+  },
+];
 
 export interface AlignedSeries {
   dates: string[];
@@ -64,6 +120,7 @@ function getRebalanceInterval(freq: RebalanceFrequency): number {
       return 63;
     case "annually":
       return TRADING_DAYS_PER_YEAR;
+    case "threshold5":
     case "never":
     default:
       return 0;
@@ -79,6 +136,77 @@ function classifyRiskProfile(
   return "Aggressive";
 }
 
+function detectLimitingSymbol(
+  activeSymbols: string[],
+  seriesMap: Record<string, PriceSeries>
+): string | undefined {
+  if (activeSymbols.length < 2) return undefined;
+  let earliestTime = Infinity;
+  let latestTime = -Infinity;
+  let latestSym: string | undefined;
+
+  for (const sym of activeSymbols) {
+    const firstDate = seriesMap[sym]?.dates[0];
+    if (!firstDate) continue;
+    const t = Date.parse(firstDate);
+    if (!Number.isFinite(t)) continue;
+    if (t < earliestTime) earliestTime = t;
+    if (t > latestTime) {
+      latestTime = t;
+      latestSym = sym;
+    }
+  }
+
+  // Only flag if the newest ticker starts at least 45 days later than another holding
+  const diffDays = (latestTime - earliestTime) / (1000 * 60 * 60 * 24);
+  return diffDays >= 45 ? latestSym : undefined;
+}
+
+/** Annualized Money-Weighted Return (IRR) via bisection over periodic cashflows */
+function computeMoneyWeightedReturnPct(
+  cashflows: Array<{ day: number; amount: number }>,
+  finalValue: number,
+  totalDays: number
+): number | undefined {
+  if (cashflows.length < 2 || totalDays < 10) return undefined;
+
+  const npv = (annualRate: number) => {
+    let sum = 0;
+    for (const cf of cashflows) {
+      const yrs = cf.day / TRADING_DAYS_PER_YEAR;
+      sum += cf.amount / Math.pow(1 + annualRate, yrs);
+    }
+    const endYrs = totalDays / TRADING_DAYS_PER_YEAR;
+    sum += finalValue / Math.pow(1 + annualRate, endYrs);
+    return sum;
+  };
+
+  let lo = -0.95;
+  let hi = 3.0;
+  let fLo = npv(lo);
+  const fHi = npv(hi);
+
+  if (!Number.isFinite(fLo) || !Number.isFinite(fHi) || fLo * fHi > 0) {
+    return undefined;
+  }
+
+  for (let iter = 0; iter < 48; iter++) {
+    const mid = (lo + hi) / 2;
+    const fMid = npv(mid);
+    if (Math.abs(fMid) < 1e-4) {
+      return Number((mid * 100).toFixed(2));
+    }
+    if (fLo * fMid <= 0) {
+      hi = mid;
+    } else {
+      lo = mid;
+      fLo = fMid;
+    }
+  }
+
+  return Number((((lo + hi) / 2) * 100).toFixed(2));
+}
+
 /** Compute calendar-year & monthly return heatmap rows from time-weighted unit NAV */
 function computeCalendarReturns(
   dates: string[],
@@ -88,7 +216,6 @@ function computeCalendarReturns(
   const n = dates.length;
   if (n < 2) return [];
 
-  // Track month-end NAVs by "YYYY-MM"
   const monthOrder: string[] = [];
   const monthEndNav = new Map<string, number>();
   const monthStartNav = new Map<string, number>();
@@ -99,7 +226,6 @@ function computeCalendarReturns(
     const ym = dates[i].slice(0, 7);
     if (!monthStartNav.has(ym)) {
       monthOrder.push(ym);
-      // Use prior day's NAV as start of this month if available, else first day
       monthStartNav.set(ym, i > 0 ? unitNav[i - 1] : unitNav[i]);
       if (benchUnitNav) {
         benchMonthStartNav.set(
@@ -131,11 +257,12 @@ function computeCalendarReturns(
     row.months[monthIdx] = Number(mRet.toFixed(1));
   }
 
-  // Compute exact annual compounded returns per year
-  const years = Array.from(byYear.keys()).sort((a, b) => b - a); // newest first
+  const years = Array.from(byYear.keys()).sort((a, b) => b - a);
   for (const year of years) {
     const row = byYear.get(year)!;
-    const yearMonths = monthOrder.filter((ym) => Number(ym.slice(0, 4)) === year);
+    const yearMonths = monthOrder.filter(
+      (ym) => Number(ym.slice(0, 4)) === year
+    );
     if (yearMonths.length > 0) {
       const firstYm = yearMonths[0];
       const lastYm = yearMonths[yearMonths.length - 1];
@@ -158,15 +285,166 @@ function computeCalendarReturns(
   return years.map((y) => byYear.get(y)!);
 }
 
+/** Evaluate portfolio and benchmark across canonical historical crises present in the date range */
+function computeStressTests(
+  dates: string[],
+  unitNav: number[],
+  benchUnitNav?: number[]
+): StressTestScenario[] {
+  const n = dates.length;
+  if (n < 20) return [];
+  const firstDate = dates[0];
+  const lastDate = dates[n - 1];
+
+  const results: StressTestScenario[] = [];
+
+  for (const crisis of HISTORICAL_CRISES) {
+    if (crisis.end < firstDate || crisis.start > lastDate) continue;
+
+    let startIdx = -1;
+    let endIdx = -1;
+    for (let i = 0; i < n; i++) {
+      if (startIdx === -1 && dates[i] >= crisis.start) startIdx = i;
+      if (dates[i] <= crisis.end) endIdx = i;
+    }
+
+    if (startIdx === -1 || endIdx === -1 || endIdx - startIdx < 8) continue;
+
+    const pStart = unitNav[startIdx];
+    const pEnd = unitNav[endIdx];
+    const pRet = pStart > 0 ? ((pEnd - pStart) / pStart) * 100 : 0;
+
+    let peak = unitNav[startIdx];
+    let maxDD = 0;
+    for (let i = startIdx; i <= endIdx; i++) {
+      if (unitNav[i] > peak) peak = unitNav[i];
+      const dd = peak > 0 ? (peak - unitNav[i]) / peak : 0;
+      if (dd > maxDD) maxDD = dd;
+    }
+
+    let bRet: number | undefined;
+    if (benchUnitNav && benchUnitNav[startIdx] > 0) {
+      bRet = Number(
+        (
+          ((benchUnitNav[endIdx] - benchUnitNav[startIdx]) /
+            benchUnitNav[startIdx]) *
+          100
+        ).toFixed(1)
+      );
+    }
+
+    results.push({
+      id: crisis.id,
+      name: crisis.name,
+      period: crisis.period,
+      startDate: dates[startIdx],
+      endDate: dates[endIdx],
+      portfolioReturnPct: Number(pRet.toFixed(1)),
+      portfolioMaxDrawdownPct: Number((maxDD * 100).toFixed(1)),
+      benchmarkReturnPct: bRet,
+    });
+  }
+
+  return results.reverse(); // most recent crisis first
+}
+
+/** Compute rolling 1Y / 3Y / 5Y annualized returns & start-date consistency */
+function computeRollingReturns(
+  dates: string[],
+  unitNav: number[],
+  benchUnitNav?: number[]
+): RollingReturnWindow[] {
+  const n = dates.length;
+  const windows: Array<1 | 3 | 5> = [1, 3, 5];
+  const output: RollingReturnWindow[] = [];
+
+  for (const wYears of windows) {
+    const stepDays = wYears * TRADING_DAYS_PER_YEAR;
+    if (n <= stepDays + 15) continue;
+
+    const rawPoints: RollingReturnPoint[] = [];
+    const portVals: number[] = [];
+    const benchVals: number[] = [];
+    let positiveCount = 0;
+
+    for (let i = stepDays; i < n; i++) {
+      const startV = unitNav[i - stepDays];
+      const endV = unitNav[i];
+      if (startV <= 0 || endV <= 0) continue;
+
+      const cagr = (Math.pow(endV / startV, 1 / wYears) - 1) * 100;
+      portVals.push(cagr);
+      if (cagr > 0) positiveCount++;
+
+      let bCagr: number | undefined;
+      if (benchUnitNav && benchUnitNav[i - stepDays] > 0 && benchUnitNav[i] > 0) {
+        bCagr =
+          (Math.pow(benchUnitNav[i] / benchUnitNav[i - stepDays], 1 / wYears) -
+            1) *
+          100;
+        benchVals.push(bCagr);
+      }
+
+      rawPoints.push({
+        date: dates[i],
+        portfolioCagrPct: Number(cagr.toFixed(2)),
+        benchmarkCagrPct:
+          bCagr !== undefined ? Number(bCagr.toFixed(2)) : undefined,
+      });
+    }
+
+    if (portVals.length < 5) continue;
+
+    const sorted = [...portVals].sort((a, b) => a - b);
+    const medianPct = sorted[Math.floor(sorted.length / 2)];
+    const minPct = sorted[0];
+    const maxPct = sorted[sorted.length - 1];
+    const positivePct = (positiveCount / portVals.length) * 100;
+
+    let benchmarkMedianPct: number | undefined;
+    if (benchVals.length > 0) {
+      const bSorted = [...benchVals].sort((a, b) => a - b);
+      benchmarkMedianPct = Number(
+        bSorted[Math.floor(bSorted.length / 2)].toFixed(1)
+      );
+    }
+
+    // Downsample rolling points to ~120 for crisp charting
+    const maxPts = 120;
+    let points = rawPoints;
+    if (rawPoints.length > maxPts) {
+      const stride = (rawPoints.length - 1) / (maxPts - 1);
+      points = [];
+      for (let k = 0; k < maxPts - 1; k++) {
+        points.push(rawPoints[Math.round(k * stride)]);
+      }
+      points.push(rawPoints[rawPoints.length - 1]);
+    }
+
+    output.push({
+      windowYears: wYears,
+      label: `${wYears}Y Rolling`,
+      minPct: Number(minPct.toFixed(1)),
+      medianPct: Number(medianPct.toFixed(1)),
+      maxPct: Number(maxPct.toFixed(1)),
+      positivePct: Number(positivePct.toFixed(1)),
+      benchmarkMedianPct,
+      points,
+    });
+  }
+
+  return output;
+}
+
 function computeAssetClassMix(
   normWeights: Array<Holding & { w: number }>
 ): AssetClassExposure[] {
   const buckets: Record<string, { weight: number; color: string }> = {
     "US Equities": { weight: 0, color: "#2563eb" },
-    "International": { weight: 0, color: "#4f46e5" },
+    International: { weight: 0, color: "#4f46e5" },
     "Fixed Income": { weight: 0, color: "#0d9488" },
-    "Commodities": { weight: 0, color: "#d97706" },
-    "Crypto": { weight: 0, color: "#7c3aed" },
+    Commodities: { weight: 0, color: "#d97706" },
+    Crypto: { weight: 0, color: "#7c3aed" },
   };
 
   for (const h of normWeights) {
@@ -202,20 +480,44 @@ function computeMetricsFromSeries(
   initialCapital: number,
   monthlyContribution: number,
   rebalanceCount: number,
-  benchmarkValues?: number[],
-  benchUnitNav?: number[]
+  options: {
+    benchmarkValues?: number[];
+    benchUnitNav?: number[];
+    inflationAdjusted?: boolean;
+    moneyWeightedReturnPct?: number;
+    depletedDate?: string;
+    limitingSymbol?: string;
+    totalWithdrawn?: number;
+  } = {}
 ): { metrics: BacktestMetrics; equityCurve: EquityPoint[] } {
+  const {
+    benchmarkValues,
+    benchUnitNav,
+    inflationAdjusted = false,
+    moneyWeightedReturnPct,
+    depletedDate,
+    limitingSymbol,
+    totalWithdrawn = 0,
+  } = options;
+
   const n = values.length;
   const finalValue = values[n - 1] ?? initialCapital;
   const totalInvested = investedSeries[n - 1] ?? initialCapital;
-  const totalGainDollars = finalValue - totalInvested;
+  const totalGainDollars =
+    monthlyContribution < 0
+      ? finalValue + totalWithdrawn - initialCapital
+      : finalValue - totalInvested;
 
-  // Time-weighted return (from unit NAV) so CAGR, Sharpe, Beta, Capture aren't distorted by DCA cashflows
-  const twrTotal = unitNav[0] > 0 ? (unitNav[n - 1] - unitNav[0]) / unitNav[0] : 0;
-  const years = Math.max((n - 1) / TRADING_DAYS_PER_YEAR, 1 / TRADING_DAYS_PER_YEAR);
-  const annualReturn = twrTotal > -1 ? Math.pow(1 + twrTotal, 1 / years) - 1 : -1;
+  // Time-weighted return (from unit NAV)
+  const twrTotal =
+    unitNav[0] > 0 ? (unitNav[n - 1] - unitNav[0]) / unitNav[0] : 0;
+  const years = Math.max(
+    (n - 1) / TRADING_DAYS_PER_YEAR,
+    1 / TRADING_DAYS_PER_YEAR
+  );
+  const annualReturn =
+    twrTotal > -1 ? Math.pow(1 + twrTotal, 1 / years) - 1 : -1;
 
-  // Money-weighted headline return when DCA is active, or exact total return when DCA = 0
   const headlineReturn =
     monthlyContribution > 0
       ? totalInvested > 0
@@ -230,14 +532,17 @@ function computeMetricsFromSeries(
   let positiveDays = 0;
 
   for (let i = 1; i < n; i++) {
-    const r = unitNav[i - 1] > 0 ? (unitNav[i] - unitNav[i - 1]) / unitNav[i - 1] : 0;
+    const r =
+      unitNav[i - 1] > 0 ? (unitNav[i] - unitNav[i - 1]) / unitNav[i - 1] : 0;
     dailyReturns.push(r);
     if (r > bestDay) bestDay = r;
     if (r < worstDay) worstDay = r;
     if (r > 0) positiveDays++;
 
     if (benchUnitNav && benchUnitNav[i - 1] > 0) {
-      benchDailyReturns.push((benchUnitNav[i] - benchUnitNav[i - 1]) / benchUnitNav[i - 1]);
+      benchDailyReturns.push(
+        (benchUnitNav[i] - benchUnitNav[i - 1]) / benchUnitNav[i - 1]
+      );
     }
   }
 
@@ -252,8 +557,10 @@ function computeMetricsFromSeries(
       : 0;
   const annualVol = Math.sqrt(variance) * Math.sqrt(TRADING_DAYS_PER_YEAR);
 
-  // Downside deviation for Sortino
-  const dailyRf = RISK_FREE_RATE / TRADING_DAYS_PER_YEAR;
+  const effectiveRf = inflationAdjusted
+    ? Math.max(0, RISK_FREE_RATE - ANNUAL_INFLATION_RATE)
+    : RISK_FREE_RATE;
+  const dailyRf = effectiveRf / TRADING_DAYS_PER_YEAR;
   const downsideSq = dailyReturns.reduce((acc, r) => {
     const diff = Math.min(0, r - dailyRf);
     return acc + diff * diff;
@@ -264,16 +571,20 @@ function computeMetricsFromSeries(
         Math.sqrt(TRADING_DAYS_PER_YEAR)
       : 0;
 
-  const sharpeRatio = annualVol > 0 ? (annualReturn - RISK_FREE_RATE) / annualVol : 0;
+  const sharpeRatio =
+    annualVol > 0 ? (annualReturn - effectiveRf) / annualVol : 0;
   const sortinoRatio =
-    downsideStd > 0 ? (annualReturn - RISK_FREE_RATE) / downsideStd : 0;
+    downsideStd > 0 ? (annualReturn - effectiveRf) / downsideStd : 0;
 
   // Beta & Up/Down Capture vs benchmark
   let beta: number | undefined;
   let upCapturePct: number | undefined;
   let downCapturePct: number | undefined;
 
-  if (benchDailyReturns.length === dailyReturns.length && dailyReturns.length > 10) {
+  if (
+    benchDailyReturns.length === dailyReturns.length &&
+    dailyReturns.length > 10
+  ) {
     const meanBench =
       benchDailyReturns.reduce((a, b) => a + b, 0) / benchDailyReturns.length;
     let cov = 0;
@@ -309,15 +620,23 @@ function computeMetricsFromSeries(
     }
   }
 
-  // Equity curve & time-weighted drawdown
+  // Equity curve, max drawdown, and drawdown duration (time underwater)
   let peakNav = unitNav[0] || 1;
+  let peakIdx = 0;
   let maxDrawdown = 0;
+  let longestDrawdownDays = 0;
   let benchPeakNav = benchUnitNav?.[0] || 1;
 
   const equityCurve: EquityPoint[] = [];
   for (let i = 0; i < n; i++) {
     const nav = unitNav[i];
-    if (nav > peakNav) peakNav = nav;
+    if (nav >= peakNav) {
+      peakNav = nav;
+      peakIdx = i;
+    } else {
+      const underwater = i - peakIdx;
+      if (underwater > longestDrawdownDays) longestDrawdownDays = underwater;
+    }
     const dd = peakNav > 0 ? (nav - peakNav) / peakNav : 0;
     if (-dd > maxDrawdown) maxDrawdown = -dd;
 
@@ -343,6 +662,13 @@ function computeMetricsFromSeries(
     equityCurve.push(point);
   }
 
+  const currentDrawdownDays =
+    n > 0 && unitNav[n - 1] < peakNav ? n - 1 - peakIdx : 0;
+  const isCurrentlyUnderwater = currentDrawdownDays > 0;
+  const longestDrawdownMonths = Number(
+    (longestDrawdownDays / TRADING_DAYS_PER_MONTH).toFixed(1)
+  );
+
   const calmarRatio = maxDrawdown > 1e-5 ? annualReturn / maxDrawdown : 0;
 
   let benchmarkTotalReturnPct: number | undefined;
@@ -351,7 +677,8 @@ function computeMetricsFromSeries(
 
   if (benchUnitNav && benchUnitNav.length === n) {
     const benchTot = (benchUnitNav[n - 1] - benchUnitNav[0]) / benchUnitNav[0];
-    const benchAnn = benchTot > -1 ? Math.pow(1 + benchTot, 1 / years) - 1 : -1;
+    const benchAnn =
+      benchTot > -1 ? Math.pow(1 + benchTot, 1 / years) - 1 : -1;
     benchmarkTotalReturnPct = Number((benchTot * 100).toFixed(2));
     benchmarkAnnualReturnPct = Number((benchAnn * 100).toFixed(2));
     alphaPct = Number(((twrTotal - benchTot) * 100).toFixed(2));
@@ -368,8 +695,19 @@ function computeMetricsFromSeries(
       finalValue: Number(finalValue.toFixed(2)),
       totalReturnPct: Number((headlineReturn * 100).toFixed(2)),
       annualReturnPct: Number((annualReturn * 100).toFixed(2)),
+      moneyWeightedReturnPct,
+      inflationAdjusted,
+      annualInflationPct: inflationAdjusted
+        ? Number((ANNUAL_INFLATION_RATE * 100).toFixed(1))
+        : 0,
       volatilityPct: annualVolPct,
       maxDrawdownPct: Number((maxDrawdown * 100).toFixed(2)),
+      longestDrawdownDays,
+      longestDrawdownMonths,
+      isCurrentlyUnderwater,
+      currentDrawdownDays,
+      depletedDate,
+      limitingSymbol,
       sharpeRatio: Number(sharpeRatio.toFixed(2)),
       sortinoRatio: Number(sortinoRatio.toFixed(2)),
       calmarRatio: Number(calmarRatio.toFixed(2)),
@@ -377,10 +715,17 @@ function computeMetricsFromSeries(
       upCapturePct,
       downCapturePct,
       riskProfile: classifyRiskProfile(annualVolPct),
-      bestDayPct: Number(((Number.isFinite(bestDay) ? bestDay : 0) * 100).toFixed(2)),
-      worstDayPct: Number(((Number.isFinite(worstDay) ? worstDay : 0) * 100).toFixed(2)),
+      bestDayPct: Number(
+        ((Number.isFinite(bestDay) ? bestDay : 0) * 100).toFixed(2)
+      ),
+      worstDayPct: Number(
+        ((Number.isFinite(worstDay) ? worstDay : 0) * 100).toFixed(2)
+      ),
       winRatePct: Number(
-        (dailyReturns.length > 0 ? (positiveDays / dailyReturns.length) * 100 : 0).toFixed(1)
+        (dailyReturns.length > 0
+          ? (positiveDays / dailyReturns.length) * 100
+          : 0
+        ).toFixed(1)
       ),
       rebalanceCount,
       benchmarkTotalReturnPct,
@@ -395,7 +740,10 @@ function computeMetricsFromSeries(
 }
 
 /** Downsample equity curve for silky-smooth chart rendering while keeping endpoints */
-export function downsampleCurve(curve: EquityPoint[], maxPoints = 180): EquityPoint[] {
+export function downsampleCurve(
+  curve: EquityPoint[],
+  maxPoints = 180
+): EquityPoint[] {
   if (curve.length <= maxPoints) return curve;
   const step = (curve.length - 1) / (maxPoints - 1);
   const out: EquityPoint[] = [];
@@ -406,14 +754,15 @@ export function downsampleCurve(curve: EquityPoint[], maxPoints = 180): EquityPo
   return out;
 }
 
-/** Run primary weighted portfolio backtest (with optional monthly DCA contributions) */
+/** Run primary weighted portfolio backtest (supports DCA, withdrawals, drift-band rebalancing, and real/inflation-adjusted returns) */
 export function runPortfolioBacktest(
   holdings: Holding[],
   seriesMap: Record<string, PriceSeries>,
   initialCapital: number,
   rebalance: RebalanceFrequency = "quarterly",
   benchmarkSymbol = "SPY",
-  monthlyContribution = 0
+  monthlyContribution = 0,
+  inflationAdjusted = false
 ): BacktestResult | null {
   const activeHoldings = holdings.filter(
     (h) => h.weight > 0 && seriesMap[h.symbol]
@@ -437,10 +786,10 @@ export function runPortfolioBacktest(
     w: h.weight / totalWeight,
   }));
 
-  const dca = Math.max(0, monthlyContribution);
+  const limitingSymbol = detectLimitingSymbol(symbolsToAlign, seriesMap);
   const rebalInterval = getRebalanceInterval(rebalance);
+  const isDriftBand = rebalance === "threshold5";
 
-  // Track both actual dollar portfolio (with DCA) and time-weighted unit NAV (starts at 100)
   const shares: Record<string, number> = {};
   const navShares: Record<string, number> = {};
   for (const h of normWeights) {
@@ -451,17 +800,53 @@ export function runPortfolioBacktest(
 
   let rebalanceCount = 0;
   let cumulativeInvested = initialCapital;
-  const values: number[] = new Array(n);
-  const investedSeries: number[] = new Array(n);
-  const unitNav: number[] = new Array(n);
+  let totalWithdrawn = 0;
+  let depletedDate: string | undefined;
+  const irrCashflows: Array<{ day: number; amount: number }> = [
+    { day: 0, amount: -initialCapital },
+  ];
+
+  const nominalValues: number[] = new Array(n);
+  const nominalInvested: number[] = new Array(n);
+  const nominalUnitNav: number[] = new Array(n);
 
   for (let i = 0; i < n; i++) {
-    // Inject monthly DCA deposit before valuation on each 21-day boundary
-    if (dca > 0 && i > 0 && i % TRADING_DAYS_PER_MONTH === 0) {
-      cumulativeInvested += dca;
-      for (const h of normWeights) {
-        const pi = pricesBySymbol[h.symbol][i];
-        if (pi > 0) shares[h.symbol] += (dca * h.w) / pi;
+    const inflFactor = inflationAdjusted
+      ? Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+      : 1;
+
+    // Apply monthly deposit (DCA > 0) or withdrawal (< 0) on 21-trading-day boundaries
+    if (monthlyContribution !== 0 && i > 0 && i % TRADING_DAYS_PER_MONTH === 0) {
+      const scaledFlow = monthlyContribution * inflFactor;
+      if (scaledFlow > 0) {
+        cumulativeInvested += scaledFlow;
+        irrCashflows.push({ day: i, amount: -scaledFlow });
+        for (const h of normWeights) {
+          const pi = pricesBySymbol[h.symbol][i];
+          if (pi > 0) shares[h.symbol] += (scaledFlow * h.w) / pi;
+        }
+      } else {
+        // Withdrawal: sell proportionally from current holdings
+        let preVal = 0;
+        for (const h of normWeights) {
+          preVal += shares[h.symbol] * pricesBySymbol[h.symbol][i];
+        }
+        const reqWithdraw = Math.abs(scaledFlow);
+        if (preVal <= reqWithdraw) {
+          if (preVal > 0) {
+            totalWithdrawn += preVal;
+            irrCashflows.push({ day: i, amount: preVal });
+          }
+          for (const h of normWeights) shares[h.symbol] = 0;
+          if (!depletedDate) depletedDate = dates[i];
+        } else {
+          const keepRatio = (preVal - reqWithdraw) / preVal;
+          for (const h of normWeights) {
+            shares[h.symbol] *= keepRatio;
+          }
+          totalWithdrawn += reqWithdraw;
+          irrCashflows.push({ day: i, amount: reqWithdraw });
+        }
       }
     }
 
@@ -473,38 +858,118 @@ export function runPortfolioBacktest(
       navVal += navShares[h.symbol] * pi;
     }
 
-    values[i] = totalVal;
-    investedSeries[i] = cumulativeInvested;
-    unitNav[i] = navVal;
+    nominalValues[i] = totalVal;
+    nominalInvested[i] = cumulativeInvested;
+    nominalUnitNav[i] = navVal;
 
+    // Calendar or drift-band rebalancing
+    let shouldRebalance = false;
     if (rebalInterval > 0 && i > 0 && i % rebalInterval === 0 && i < n - 1) {
+      shouldRebalance = true;
+    } else if (isDriftBand && i > 0 && i < n - 1 && navVal > 0) {
+      for (const h of normWeights) {
+        const curW = (navShares[h.symbol] * pricesBySymbol[h.symbol][i]) / navVal;
+        if (Math.abs(curW - h.w) >= DRIFT_THRESHOLD) {
+          shouldRebalance = true;
+          break;
+        }
+      }
+    }
+
+    if (shouldRebalance) {
       for (const h of normWeights) {
         const pi = pricesBySymbol[h.symbol][i];
-        shares[h.symbol] = pi > 0 ? (totalVal * h.w) / pi : 0;
+        shares[h.symbol] = pi > 0 && totalVal > 0 ? (totalVal * h.w) / pi : 0;
         navShares[h.symbol] = pi > 0 ? (navVal * h.w) / pi : 0;
       }
       rebalanceCount++;
     }
   }
 
-  // Benchmark values (also gets exact same DCA deposits for apples-to-apples dollar comparison)
-  let benchmarkValues: number[] | undefined;
-  let benchUnitNav: number[] | undefined;
+  // Benchmark series with identical cashflows
+  let nominalBenchValues: number[] | undefined;
+  let nominalBenchUnitNav: number[] | undefined;
   if (hasBenchmark && pricesBySymbol[benchmarkSymbol]) {
     const bp = pricesBySymbol[benchmarkSymbol];
     let bShares = bp[0] > 0 ? initialCapital / bp[0] : 0;
     const bNavShares = bp[0] > 0 ? 100 / bp[0] : 0;
-    benchmarkValues = new Array(n);
-    benchUnitNav = new Array(n);
+    nominalBenchValues = new Array(n);
+    nominalBenchUnitNav = new Array(n);
 
     for (let i = 0; i < n; i++) {
-      if (dca > 0 && i > 0 && i % TRADING_DAYS_PER_MONTH === 0 && bp[i] > 0) {
-        bShares += dca / bp[i];
+      const inflFactor = inflationAdjusted
+        ? Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+        : 1;
+      if (
+        monthlyContribution !== 0 &&
+        i > 0 &&
+        i % TRADING_DAYS_PER_MONTH === 0 &&
+        bp[i] > 0
+      ) {
+        const scaledFlow = monthlyContribution * inflFactor;
+        if (scaledFlow > 0) {
+          bShares += scaledFlow / bp[i];
+        } else {
+          const bVal = bShares * bp[i];
+          const req = Math.abs(scaledFlow);
+          bShares = bVal <= req ? 0 : (bVal - req) / bp[i];
+        }
       }
-      benchmarkValues[i] = bShares * bp[i];
-      benchUnitNav[i] = bNavShares * bp[i];
+      nominalBenchValues[i] = bShares * bp[i];
+      nominalBenchUnitNav[i] = bNavShares * bp[i];
     }
   }
+
+  // Apply inflation deflation if "Real" mode is active
+  const values = nominalValues.map((v, i) =>
+    inflationAdjusted
+      ? v / Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+      : v
+  );
+  const investedSeries = nominalInvested.map((v, i) =>
+    inflationAdjusted
+      ? v / Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+      : v
+  );
+  const unitNav = nominalUnitNav.map((v, i) =>
+    inflationAdjusted
+      ? v / Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+      : v
+  );
+  const benchmarkValues = nominalBenchValues?.map((v, i) =>
+    inflationAdjusted
+      ? v / Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+      : v
+  );
+  const benchUnitNav = nominalBenchUnitNav?.map((v, i) =>
+    inflationAdjusted
+      ? v / Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+      : v
+  );
+
+  // Real IRR when inflationAdjusted, nominal IRR otherwise
+  let moneyWeightedReturnPct: number | undefined;
+  if (monthlyContribution !== 0 && !depletedDate) {
+    const rawIrr = computeMoneyWeightedReturnPct(
+      irrCashflows,
+      nominalValues[n - 1],
+      n - 1
+    );
+    if (rawIrr !== undefined) {
+      moneyWeightedReturnPct = inflationAdjusted
+        ? Number(
+            (
+              (((1 + rawIrr / 100) / (1 + ANNUAL_INFLATION_RATE)) - 1) *
+              100
+            ).toFixed(2)
+          )
+        : rawIrr;
+    }
+  }
+
+  const endDeflator = inflationAdjusted
+    ? Math.pow(1 + ANNUAL_INFLATION_RATE, (n - 1) / TRADING_DAYS_PER_YEAR)
+    : 1;
 
   const { metrics, equityCurve } = computeMetricsFromSeries(
     dates,
@@ -512,16 +977,32 @@ export function runPortfolioBacktest(
     investedSeries,
     unitNav,
     initialCapital,
-    dca,
+    monthlyContribution,
     rebalanceCount,
-    benchmarkValues,
-    benchUnitNav
+    {
+      benchmarkValues,
+      benchUnitNav,
+      inflationAdjusted,
+      moneyWeightedReturnPct,
+      depletedDate,
+      limitingSymbol,
+      totalWithdrawn: totalWithdrawn / endDeflator,
+    }
   );
 
   // Per-asset breakdown
-  const years = Math.max((n - 1) / TRADING_DAYS_PER_YEAR, 1 / TRADING_DAYS_PER_YEAR);
+  const years = Math.max(
+    (n - 1) / TRADING_DAYS_PER_YEAR,
+    1 / TRADING_DAYS_PER_YEAR
+  );
   const assetBreakdown: AssetBreakdown[] = normWeights.map((h) => {
-    const p = pricesBySymbol[h.symbol];
+    const rawP = pricesBySymbol[h.symbol];
+    const p = inflationAdjusted
+      ? rawP.map(
+          (val, i) =>
+            val / Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+        )
+      : rawP;
     const totRet = p[0] > 0 ? (p[n - 1] - p[0]) / p[0] : 0;
     const annRet = totRet > -1 ? Math.pow(1 + totRet, 1 / years) - 1 : -1;
 
@@ -569,6 +1050,8 @@ export function runPortfolioBacktest(
 
   const calendarReturns = computeCalendarReturns(dates, unitNav, benchUnitNav);
   const assetClassMix = computeAssetClassMix(normWeights);
+  const stressTests = computeStressTests(dates, unitNav, benchUnitNav);
+  const rollingReturns = computeRollingReturns(dates, unitNav, benchUnitNav);
 
   return {
     name: "Custom Portfolio",
@@ -577,6 +1060,8 @@ export function runPortfolioBacktest(
     assetBreakdown,
     calendarReturns,
     assetClassMix,
+    stressTests,
+    rollingReturns,
   };
 }
 
@@ -694,7 +1179,8 @@ export function runStrategyComparison(
   holdings: Holding[],
   seriesMap: Record<string, PriceSeries>,
   initialCapital: number,
-  benchmarkSymbol = "SPY"
+  benchmarkSymbol = "SPY",
+  inflationAdjusted = false
 ): StrategyComparisonItem[] {
   const activeHoldings = holdings.filter(
     (h) => h.weight > 0 && seriesMap[h.symbol]
@@ -720,7 +1206,8 @@ export function runStrategyComparison(
     initialCapital,
     "quarterly",
     benchmarkSymbol,
-    0
+    0,
+    inflationAdjusted
   );
   if (customRebal) {
     items.push({
@@ -733,13 +1220,34 @@ export function runStrategyComparison(
     });
   }
 
+  const customDrift = runPortfolioBacktest(
+    activeHoldings,
+    seriesMap,
+    initialCapital,
+    "threshold5",
+    benchmarkSymbol,
+    0,
+    inflationAdjusted
+  );
+  if (customDrift) {
+    items.push({
+      id: "custom-drift5",
+      name: "Your Portfolio (±5% Drift)",
+      description: "Rebalances only when any asset drifts ±5% from target",
+      color: "#7c3aed",
+      metrics: customDrift.metrics,
+      equityCurve: customDrift.equityCurve,
+    });
+  }
+
   const customHold = runPortfolioBacktest(
     activeHoldings,
     seriesMap,
     initialCapital,
     "never",
     benchmarkSymbol,
-    0
+    0,
+    inflationAdjusted
   );
   if (customHold) {
     items.push({
@@ -763,7 +1271,8 @@ export function runStrategyComparison(
       initialCapital,
       "quarterly",
       benchmarkSymbol,
-      0
+      0,
+      inflationAdjusted
     );
     if (eqRes) {
       items.push({
@@ -777,8 +1286,18 @@ export function runStrategyComparison(
     }
   }
 
+  const deflate = (arr: number[]) =>
+    inflationAdjusted
+      ? arr.map(
+          (v, i) =>
+            v / Math.pow(1 + ANNUAL_INFLATION_RATE, i / TRADING_DAYS_PER_YEAR)
+        )
+      : arr;
+
   if (dates.length > 55) {
-    const momVals = runMomentumValues(symbols, pricesBySymbol, initialCapital, 20, 50);
+    const momVals = deflate(
+      runMomentumValues(symbols, pricesBySymbol, initialCapital, 20, 50)
+    );
     const { metrics, equityCurve } = computeMetricsFromSeries(
       dates,
       momVals,
@@ -786,7 +1305,8 @@ export function runStrategyComparison(
       momVals,
       initialCapital,
       0,
-      0
+      0,
+      { inflationAdjusted }
     );
     items.push({
       id: "momentum",
@@ -799,7 +1319,9 @@ export function runStrategyComparison(
   }
 
   if (dates.length > 25) {
-    const rsiVals = runRsiValues(symbols, pricesBySymbol, initialCapital, 14);
+    const rsiVals = deflate(
+      runRsiValues(symbols, pricesBySymbol, initialCapital, 14)
+    );
     const { metrics, equityCurve } = computeMetricsFromSeries(
       dates,
       rsiVals,
@@ -807,7 +1329,8 @@ export function runStrategyComparison(
       rsiVals,
       initialCapital,
       0,
-      0
+      0,
+      { inflationAdjusted }
     );
     items.push({
       id: "rsi",
@@ -822,7 +1345,7 @@ export function runStrategyComparison(
   if (hasBenchmark && pricesBySymbol[benchmarkSymbol]) {
     const bp = pricesBySymbol[benchmarkSymbol];
     const bShares = initialCapital / bp[0];
-    const benchVals = bp.map((p) => p * bShares);
+    const benchVals = deflate(bp.map((p) => p * bShares));
     const { metrics, equityCurve } = computeMetricsFromSeries(
       dates,
       benchVals,
@@ -830,16 +1353,95 @@ export function runStrategyComparison(
       benchVals,
       initialCapital,
       0,
-      0
+      0,
+      { inflationAdjusted }
     );
     items.push({
       id: "spy-benchmark",
-      name: "S&P 500 (SPY)",
-      description: "US large-cap market benchmark",
+      name: `${benchmarkSymbol} Benchmark`,
+      description: "Selected market benchmark",
       color: "#71717a",
       metrics,
       equityCurve: downsampleCurve(equityCurve, 180),
     });
+  }
+
+  return items;
+}
+
+/** Compare multiple distinct portfolios head-to-head on identical aligned dates */
+export function runPortfolioComparison(
+  portfolios: Array<{
+    id: string;
+    name: string;
+    description: string;
+    color: string;
+    holdings: Array<{ symbol: string; weight: number }>;
+  }>,
+  seriesMap: Record<string, PriceSeries>,
+  initialCapital: number,
+  rebalance: RebalanceFrequency = "quarterly",
+  monthlyContribution = 0,
+  inflationAdjusted = false
+): StrategyComparisonItem[] {
+  const validPortfolios = portfolios.filter((p) =>
+    p.holdings.some((h) => h.weight > 0 && Boolean(seriesMap[h.symbol]))
+  );
+  if (validPortfolios.length === 0) return [];
+
+  // Align ALL symbols across all compared portfolios to the exact same common dates
+  const unionSymbols = Array.from(
+    new Set(
+      validPortfolios.flatMap((p) =>
+        p.holdings.filter((h) => h.weight > 0).map((h) => h.symbol)
+      )
+    )
+  ).filter((sym) => Boolean(seriesMap[sym]));
+
+  const aligned = alignPriceSeries(unionSymbols, seriesMap);
+  if (!aligned) return [];
+
+  // Build trimmed seriesMap restricted to common dates so every portfolio runs identically
+  const trimmedSeriesMap: Record<string, PriceSeries> = {};
+  for (const sym of unionSymbols) {
+    trimmedSeriesMap[sym] = {
+      ...seriesMap[sym],
+      dates: aligned.dates,
+      prices: aligned.pricesBySymbol[sym],
+    };
+  }
+
+  const items: StrategyComparisonItem[] = [];
+  for (const p of validPortfolios) {
+    const normalizedHoldings: Holding[] = p.holdings
+      .filter((h) => h.weight > 0 && Boolean(trimmedSeriesMap[h.symbol]))
+      .map((h) => ({
+        symbol: h.symbol,
+        name: trimmedSeriesMap[h.symbol].name,
+        weight: h.weight,
+        color: p.color,
+      }));
+    if (normalizedHoldings.length === 0) continue;
+
+    const res = runPortfolioBacktest(
+      normalizedHoldings,
+      trimmedSeriesMap,
+      initialCapital,
+      rebalance,
+      "",
+      monthlyContribution,
+      inflationAdjusted
+    );
+    if (res) {
+      items.push({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        color: p.color,
+        metrics: res.metrics,
+        equityCurve: res.equityCurve,
+      });
+    }
   }
 
   return items;

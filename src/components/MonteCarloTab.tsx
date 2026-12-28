@@ -142,6 +142,8 @@ export function MonteCarloTab({
   }
 
   const { stats } = result;
+  const isWithdrawing = result.monthlyCashflow < 0;
+  const isContributing = result.monthlyCashflow > 0;
 
   return (
     <div className="space-y-6">
@@ -149,12 +151,24 @@ export function MonteCarloTab({
       <div className="surface-card rounded-2xl divide-y divide-[var(--border-subtle)]">
         <div className="p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              Monte Carlo risk projection
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                Monte Carlo risk projection
+              </h3>
+              {result.inflationAdjusted && (
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/45 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                  Real (2.8% CPI)
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {numSimulations.toLocaleString()} correlated paths projected{" "}
               {horizonYears} {horizonYears === 1 ? "year" : "years"} ahead
+              {isContributing
+                ? ` · +${formatCurrency(result.monthlyCashflow)}/mo deposits`
+                : isWithdrawing
+                ? ` · ${formatCurrency(Math.abs(result.monthlyCashflow))}/mo withdrawals`
+                : ""}
             </p>
           </div>
 
@@ -164,7 +178,7 @@ export function MonteCarloTab({
                 Horizon
               </span>
               <div className="inline-flex p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
-                {[1, 3, 5].map((yr) => (
+                {[1, 3, 5, 10].map((yr) => (
                   <button
                     key={yr}
                     type="button"
@@ -236,17 +250,40 @@ export function MonteCarloTab({
           </div>
 
           <div className="p-5">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Probability of profit
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>
+                {isWithdrawing ? "Portfolio survival rate" : "Probability of profit"}
+              </span>
+              {isWithdrawing && (
+                <MetricInfo
+                  label="Portfolio survival rate"
+                  description="Percentage of simulated market paths where your portfolio stays above $0 through the full withdrawal horizon."
+                  benchmark="> 90% high confidence · > 95% conservative retirement floor"
+                />
+              )}
             </div>
-            <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <div
+              className={`mt-2 font-mono text-2xl font-bold tabular-nums ${
+                isWithdrawing
+                  ? stats.survivalRatePct >= 85
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : stats.survivalRatePct >= 65
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-red-600 dark:text-red-400"
+                  : "text-emerald-600 dark:text-emerald-400"
+              }`}
+            >
               <AnimatedNumber
-                value={stats.probabilityOfGainPct}
+                value={
+                  isWithdrawing ? stats.survivalRatePct : stats.probabilityOfGainPct
+                }
                 format={(v) => `${v.toFixed(1)}%`}
               />
             </div>
             <div className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-              Above {formatCurrency(result.initialCapital)}
+              {isWithdrawing
+                ? `Funded through Year ${horizonYears}`
+                : `Above ${formatCurrency(result.initialCapital)}`}
             </div>
           </div>
 

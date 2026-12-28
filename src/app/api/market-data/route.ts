@@ -18,7 +18,7 @@ const RANGE_DAYS: Record<string, number> = {
   "3y": 756,
   "5y": 1260,
   "10y": 2520,
-  max: 2520,
+  max: 5040,
 };
 
 function sanitizeSymbol(raw: string): string {

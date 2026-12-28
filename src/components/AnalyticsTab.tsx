@@ -1,9 +1,19 @@
 "use client";
 
-import React from "react";
-import { ChartBar } from "@phosphor-icons/react";
+import React, { useMemo, useState } from "react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { ChartBar, ClockCounterClockwise, ShieldWarning } from "@phosphor-icons/react";
 import { BacktestResult } from "@/lib/quant/types";
-import { formatPct } from "@/lib/format";
+import { formatDateShort, formatPct } from "@/lib/format";
 import { MetricInfo } from "./ui/MetricInfo";
 
 interface AnalyticsTabProps {
@@ -52,11 +62,68 @@ function getHeatmapCellStyle(val: number | null): string {
   return "text-slate-500 dark:text-slate-400";
 }
 
+interface RollingTooltipItem {
+  name?: string;
+  value?: number;
+  color?: string;
+}
+
+function RollingTooltip({
+  active,
+  payload,
+  label,
+  benchmarkLabel,
+}: {
+  active?: boolean;
+  payload?: RollingTooltipItem[];
+  label?: string;
+  benchmarkLabel: string;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="surface-elevated rounded-xl px-3.5 py-2.5 text-xs min-w-[185px]">
+      <div className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2 pb-1.5 border-b border-[var(--border-subtle)]">
+        Ending {label}
+      </div>
+      <div className="space-y-1.5">
+        {payload.map((entry) => (
+          <div
+            key={entry.name}
+            className="flex items-center justify-between gap-4"
+          >
+            <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: entry.color }}
+              />
+              {entry.name === "portfolio" ? "Your portfolio" : benchmarkLabel}
+            </span>
+            <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-50">
+              {formatPct(Number(entry.value ?? 0))}/yr
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function AnalyticsTab({
   result,
   benchmarkSymbol = "SPY",
   benchmarkLabel = "S&P 500",
 }: AnalyticsTabProps) {
+  const [selectedRollingYear, setSelectedRollingYear] = useState<1 | 3 | 5>(1);
+
+  const activeRolling = useMemo(() => {
+    if (!result || result.rollingReturns.length === 0) return null;
+    return (
+      result.rollingReturns.find(
+        (w) => w.windowYears === selectedRollingYear
+      ) ?? result.rollingReturns[0]
+    );
+  }, [result, selectedRollingYear]);
+
   if (!result) {
     return (
       <div className="surface-card rounded-2xl border-dashed p-14 text-center">
@@ -67,14 +134,15 @@ export function AnalyticsTab({
           Add holdings to view risk analytics
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm mx-auto">
-          Market capture, beta, asset class exposure, and monthly return
-          heatmaps will appear here.
+          Market capture, drawdown recovery, historical stress tests, rolling
+          returns, and monthly heatmaps will appear here.
         </p>
       </div>
     );
   }
 
-  const { metrics, calendarReturns, assetClassMix } = result;
+  const { metrics, calendarReturns, assetClassMix, stressTests, rollingReturns } =
+    result;
 
   return (
     <div className="space-y-6">
@@ -117,18 +185,22 @@ export function AnalyticsTab({
 
         <div className="p-5">
           <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <span>Calmar ratio</span>
+            <span>Longest recovery</span>
             <MetricInfo
-              label="Calmar ratio"
-              description="Annualized return divided by maximum drawdown. Shows how much yearly return you earned per unit of worst-case drop."
-              benchmark="> 0.5 solid · > 1.0 strong"
+              label="Longest time underwater"
+              description="The longest continuous stretch spent below a prior all-time high before recovering. Measures psychological endurance."
+              benchmark="Shorter recovery = easier to stay invested"
             />
           </div>
           <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-            {metrics.calmarRatio.toFixed(2)}
+            {metrics.longestDrawdownMonths >= 1
+              ? `${metrics.longestDrawdownMonths.toFixed(1)} mo`
+              : `${metrics.longestDrawdownDays}d`}
           </div>
           <div className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-            CAGR relative to max drawdown
+            {metrics.isCurrentlyUnderwater
+              ? `Underwater ${metrics.currentDrawdownDays}d now`
+              : `Calmar ${metrics.calmarRatio.toFixed(2)} · At peak`}
           </div>
         </div>
 
@@ -143,6 +215,258 @@ export function AnalyticsTab({
             +{metrics.bestDayPct.toFixed(1)}% / {metrics.worstDayPct.toFixed(1)}%
           </div>
         </div>
+      </div>
+
+      {/* Historical Crisis Stress Tests */}
+      {stressTests.length > 0 && (
+        <div className="surface-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5">
+                <ShieldWarning
+                  size={15}
+                  weight="duotone"
+                  className="text-amber-600 dark:text-amber-400"
+                />
+                <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                  Historical stress tests
+                </h3>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                How your portfolio weathered major market shocks inside the
+                selected timeframe
+              </p>
+            </div>
+            <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+              vs {benchmarkLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {stressTests.map((crisis) => {
+              const delta =
+                crisis.benchmarkReturnPct !== undefined
+                  ? crisis.portfolioReturnPct - crisis.benchmarkReturnPct
+                  : null;
+              const outperformed = delta !== null && delta >= 0;
+              return (
+                <div
+                  key={crisis.id}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)]/70 p-4 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
+                        {crisis.name}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5">
+                        {crisis.period}
+                      </div>
+                    </div>
+                    {delta !== null && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 ${
+                          outperformed
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                            : "bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300"
+                        }`}
+                      >
+                        {formatPct(delta)} vs {benchmarkSymbol}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-baseline justify-between pt-1 border-t border-[var(--border-subtle)]/70">
+                    <div>
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                        Portfolio
+                      </div>
+                      <div
+                        className={`font-mono text-base font-bold tabular-nums ${
+                          crisis.portfolioReturnPct >= 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {formatPct(crisis.portfolioReturnPct)}
+                      </div>
+                    </div>
+                    {crisis.benchmarkReturnPct !== undefined && (
+                      <div className="text-right">
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                          {benchmarkSymbol}
+                        </div>
+                        <div className="font-mono text-sm font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                          {formatPct(crisis.benchmarkReturnPct)}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Rolling Returns & Start-Date Consistency */}
+      <div className="surface-card rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5">
+              <ClockCounterClockwise
+                size={15}
+                weight="duotone"
+                className="text-blue-600 dark:text-blue-400"
+              />
+              <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                Rolling returns &amp; start-date consistency
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Annualized return across every overlapping window—eliminates
+              single-start-date luck
+            </p>
+          </div>
+
+          {rollingReturns.length > 0 && (
+            <div className="inline-flex p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
+              {rollingReturns.map((w) => (
+                <button
+                  key={w.windowYears}
+                  type="button"
+                  onClick={() => setSelectedRollingYear(w.windowYears)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer ${
+                    activeRolling?.windowYears === w.windowYears
+                      ? "bg-white dark:bg-[#1e2638] text-blue-600 dark:text-blue-400 shadow-xs"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                  }`}
+                >
+                  {w.windowYears}Y
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {activeRolling ? (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl bg-[var(--surface-bg)] border border-[var(--border-subtle)] px-3.5 py-2.5">
+                <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Worst {activeRolling.windowYears}Y
+                </div>
+                <div
+                  className={`mt-1 font-mono text-base font-bold tabular-nums ${
+                    activeRolling.minPct >= 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-red-600 dark:text-red-400"
+                  }`}
+                >
+                  {formatPct(activeRolling.minPct)}/yr
+                </div>
+              </div>
+              <div className="rounded-xl bg-[var(--surface-bg)] border border-[var(--border-subtle)] px-3.5 py-2.5">
+                <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Median {activeRolling.windowYears}Y
+                </div>
+                <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                  {formatPct(activeRolling.medianPct)}/yr
+                </div>
+              </div>
+              <div className="rounded-xl bg-[var(--surface-bg)] border border-[var(--border-subtle)] px-3.5 py-2.5">
+                <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Best {activeRolling.windowYears}Y
+                </div>
+                <div className="mt-1 font-mono text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {formatPct(activeRolling.maxPct)}/yr
+                </div>
+              </div>
+              <div className="rounded-xl bg-[var(--surface-bg)] border border-[var(--border-subtle)] px-3.5 py-2.5">
+                <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Positive periods
+                </div>
+                <div className="mt-1 font-mono text-base font-bold tabular-nums text-blue-600 dark:text-blue-400">
+                  {activeRolling.positivePct.toFixed(0)}%
+                </div>
+              </div>
+            </div>
+
+            <div className="h-[220px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={activeRolling.points}
+                  margin={{ top: 8, right: 10, left: 0, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="currentColor"
+                    className="text-slate-200/70 dark:text-slate-800/80"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={formatDateShort}
+                    minTickGap={40}
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    width={52}
+                    tickFormatter={(v: number) => `${v.toFixed(0)}%`}
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <ReferenceLine
+                    y={0}
+                    stroke="#94a3b8"
+                    strokeDasharray="3 3"
+                    strokeOpacity={0.7}
+                  />
+                  <Tooltip
+                    cursor={{
+                      stroke: "#94a3b8",
+                      strokeWidth: 1,
+                      strokeDasharray: "3 3",
+                    }}
+                    content={<RollingTooltip benchmarkLabel={benchmarkLabel} />}
+                  />
+                  {activeRolling.benchmarkMedianPct !== undefined && (
+                    <Line
+                      type="monotone"
+                      dataKey="benchmarkCagrPct"
+                      name="benchmark"
+                      stroke="#94a3b8"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 4"
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                  )}
+                  <Line
+                    type="monotone"
+                    dataKey="portfolioCagrPct"
+                    name="portfolio"
+                    stroke="#2563eb"
+                    strokeWidth={2.2}
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </>
+        ) : (
+          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-bg)]/60 p-5 text-center text-xs text-slate-500 dark:text-slate-400">
+            Select a <span className="font-mono font-semibold">3Y</span>,{" "}
+            <span className="font-mono font-semibold">5Y</span>,{" "}
+            <span className="font-mono font-semibold">10Y</span>, or{" "}
+            <span className="font-mono font-semibold">Max</span> timeframe on
+            Overview to inspect rolling 1Y / 3Y / 5Y start-date consistency.
+          </div>
+        )}
       </div>
 
       {/* Market Capture + Asset Class Exposure */}
@@ -176,9 +500,8 @@ export function AnalyticsTab({
                       width: `${Math.min(100, Math.max(4, (metrics.upCapturePct / 150) * 100))}%`,
                     }}
                   />
-                  {/* 100% benchmark tick */}
                   <div
-                    title="S&P 500 (100%)"
+                    title="Benchmark (100%)"
                     className="absolute top-0 bottom-0 w-[1.5px] bg-slate-400/70 dark:bg-slate-500"
                     style={{ left: "66.67%" }}
                   />
@@ -201,9 +524,8 @@ export function AnalyticsTab({
                       width: `${Math.min(100, Math.max(4, (metrics.downCapturePct / 150) * 100))}%`,
                     }}
                   />
-                  {/* 100% benchmark tick */}
                   <div
-                    title="S&P 500 (100%)"
+                    title="Benchmark (100%)"
                     className="absolute top-0 bottom-0 w-[1.5px] bg-slate-400/70 dark:bg-slate-500"
                     style={{ left: "66.67%" }}
                   />
@@ -281,7 +603,9 @@ export function AnalyticsTab({
               Monthly &amp; annual returns
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Time-weighted monthly returns (%) compared to {benchmarkLabel}
+              Time-weighted{" "}
+              {metrics.inflationAdjusted ? "real (inflation-adjusted) " : ""}
+              monthly returns (%) compared to {benchmarkLabel}
             </p>
           </div>
 

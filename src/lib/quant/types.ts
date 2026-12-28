@@ -1,6 +1,11 @@
-export type TimeRange = "6mo" | "1y" | "3y" | "5y" | "10y";
+export type TimeRange = "6mo" | "1y" | "3y" | "5y" | "10y" | "max";
 
-export type RebalanceFrequency = "never" | "monthly" | "quarterly" | "annually";
+export type RebalanceFrequency =
+  | "never"
+  | "monthly"
+  | "quarterly"
+  | "annually"
+  | "threshold5";
 
 export interface Holding {
   symbol: string;
@@ -56,16 +61,53 @@ export interface AssetClassExposure {
   color: string;
 }
 
+export interface StressTestScenario {
+  id: string;
+  name: string;
+  period: string;
+  startDate: string;
+  endDate: string;
+  portfolioReturnPct: number;
+  portfolioMaxDrawdownPct: number;
+  benchmarkReturnPct?: number;
+}
+
+export interface RollingReturnPoint {
+  date: string;
+  portfolioCagrPct: number;
+  benchmarkCagrPct?: number;
+}
+
+export interface RollingReturnWindow {
+  windowYears: 1 | 3 | 5;
+  label: string;
+  minPct: number;
+  medianPct: number;
+  maxPct: number;
+  positivePct: number;
+  benchmarkMedianPct?: number;
+  points: RollingReturnPoint[];
+}
+
 export interface BacktestMetrics {
   initialCapital: number;
-  monthlyContribution: number;
+  monthlyContribution: number; // positive = DCA deposit, negative = monthly withdrawal
   totalInvested: number;
   totalGainDollars: number;
   finalValue: number;
   totalReturnPct: number;
   annualReturnPct: number;
+  moneyWeightedReturnPct?: number;
+  inflationAdjusted: boolean;
+  annualInflationPct: number;
   volatilityPct: number;
   maxDrawdownPct: number;
+  longestDrawdownDays: number;
+  longestDrawdownMonths: number;
+  isCurrentlyUnderwater: boolean;
+  currentDrawdownDays: number;
+  depletedDate?: string;
+  limitingSymbol?: string;
   sharpeRatio: number;
   sortinoRatio: number;
   calmarRatio: number;
@@ -92,6 +134,8 @@ export interface BacktestResult {
   assetBreakdown: AssetBreakdown[];
   calendarReturns: MonthlyReturnRow[];
   assetClassMix: AssetClassExposure[];
+  stressTests: StressTestScenario[];
+  rollingReturns: RollingReturnWindow[];
 }
 
 export interface StrategyComparisonItem {
@@ -149,6 +193,8 @@ export interface MonteCarloResult {
   numSimulations: number;
   horizonYears: number;
   initialCapital: number;
+  monthlyCashflow: number;
+  inflationAdjusted: boolean;
   paths: MonteCarloPathPoint[];
   finalValues: number[];
   stats: {
@@ -159,6 +205,7 @@ export interface MonteCarloResult {
     var95Value: number;
     cvar95Value: number;
     probabilityOfGainPct: number;
+    survivalRatePct: number;
     medianReturnPct: number;
   };
 }
@@ -177,6 +224,7 @@ export interface SavedPortfolio {
   savedAt: string;
   initialCapital: number;
   monthlyContribution?: number;
+  inflationAdjusted?: boolean;
   range: TimeRange;
   rebalance: RebalanceFrequency;
   holdings: Holding[];

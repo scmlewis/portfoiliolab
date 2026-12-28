@@ -48,6 +48,8 @@ interface PortfolioBuilderProps {
   onMonthlyContributionChange: (val: number) => void;
   rebalance: RebalanceFrequency;
   onRebalanceChange: (freq: RebalanceFrequency) => void;
+  inflationAdjusted: boolean;
+  onInflationAdjustedChange: (val: boolean) => void;
 }
 
 const REBALANCE_OPTIONS: Array<{ value: RebalanceFrequency; label: string }> = [
@@ -55,6 +57,7 @@ const REBALANCE_OPTIONS: Array<{ value: RebalanceFrequency; label: string }> = [
   { value: "monthly", label: "Monthly" },
   { value: "quarterly", label: "Quarterly" },
   { value: "annually", label: "Yearly" },
+  { value: "threshold5", label: "±5% Drift" },
 ];
 
 const REBALANCE_SHORT: Record<RebalanceFrequency, string> = {
@@ -62,10 +65,12 @@ const REBALANCE_SHORT: Record<RebalanceFrequency, string> = {
   monthly: "Monthly",
   quarterly: "Quarterly",
   annually: "Yearly",
+  threshold5: "±5% Drift",
 };
 
 const CAPITAL_PRESETS = [10000, 50000, 100000, 250000];
 const DCA_PRESETS = [0, 500, 1000, 2500];
+const WITHDRAW_PRESETS = [500, 1000, 2000, 4000];
 
 export function PortfolioBuilder({
   holdings,
@@ -84,6 +89,8 @@ export function PortfolioBuilder({
   onMonthlyContributionChange,
   rebalance,
   onRebalanceChange,
+  inflationAdjusted,
+  onInflationAdjustedChange,
 }: PortfolioBuilderProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchOption[]>([]);
@@ -880,8 +887,11 @@ export function PortfolioBuilder({
                 {formatCurrency(initialCapital, true)} ·{" "}
                 {monthlyContribution > 0
                   ? `+${formatCurrency(monthlyContribution)}/mo`
+                  : monthlyContribution < 0
+                  ? `-${formatCurrency(Math.abs(monthlyContribution))}/mo`
                   : "$0/mo"}{" "}
                 · {REBALANCE_SHORT[rebalance]}
+                {inflationAdjusted ? " · Real" : ""}
               </div>
             </div>
           </div>
@@ -950,53 +960,101 @@ export function PortfolioBuilder({
                   </div>
                 </div>
 
-                {/* Monthly Deposit (DCA) */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                {/* Monthly Cashflow: Deposit (+DCA) or Withdrawal (-Retirement) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="monthly-dca"
                       className="text-xs font-medium text-slate-600 dark:text-slate-300"
                     >
-                      Monthly deposit (DCA)
+                      Monthly cashflow
                     </label>
-                    <div className="flex gap-1">
-                      {DCA_PRESETS.map((amt) => (
+                    <div className="inline-flex p-0.5 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (monthlyContribution < 0) {
+                            onMonthlyContributionChange(
+                              Math.abs(monthlyContribution)
+                            );
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded-md font-semibold transition-all cursor-pointer ${
+                          monthlyContribution >= 0
+                            ? "bg-white dark:bg-[#1e2638] text-emerald-700 dark:text-emerald-300 shadow-2xs"
+                            : "text-slate-500 dark:text-slate-400"
+                        }`}
+                      >
+                        Deposit (+)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (monthlyContribution >= 0) {
+                            onMonthlyContributionChange(
+                              monthlyContribution > 0
+                                ? -monthlyContribution
+                                : -1000
+                            );
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded-md font-semibold transition-all cursor-pointer ${
+                          monthlyContribution < 0
+                            ? "bg-white dark:bg-[#1e2638] text-amber-700 dark:text-amber-300 shadow-2xs"
+                            : "text-slate-500 dark:text-slate-400"
+                        }`}
+                      >
+                        Withdraw (−)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-1">
+                    {(monthlyContribution < 0
+                      ? WITHDRAW_PRESETS
+                      : DCA_PRESETS
+                    ).map((amt) => {
+                      const signed = monthlyContribution < 0 ? -amt : amt;
+                      return (
                         <button
                           key={amt}
                           type="button"
-                          onClick={() => onMonthlyContributionChange(amt)}
+                          onClick={() => onMonthlyContributionChange(signed)}
                           className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono transition-colors cursor-pointer ${
-                            monthlyContribution === amt
+                            monthlyContribution === signed
                               ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold"
                               : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-[var(--surface-subtle)]"
                           }`}
                         >
                           {amt === 0
                             ? "$0"
-                            : amt >= 1000
-                            ? `$${amt / 1000}k`
-                            : `$${amt}`}
+                            : `${monthlyContribution < 0 ? "-" : "+"}${
+                                amt >= 1000 ? `$${amt / 1000}k` : `$${amt}`
+                              }`}
                         </button>
-                      ))}
-                    </div>
+                      );
+                    })}
                   </div>
+
                   <div className="relative flex items-center">
                     <span className="absolute left-3.5 text-xs font-mono text-slate-400">
-                      $
+                      {monthlyContribution < 0 ? "-$" : "$"}
                     </span>
                     <input
                       id="monthly-dca"
                       type="number"
                       min={0}
                       step={100}
-                      value={monthlyContribution}
+                      value={Math.abs(monthlyContribution)}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         if (Number.isFinite(v) && v >= 0) {
-                          onMonthlyContributionChange(v);
+                          onMonthlyContributionChange(
+                            monthlyContribution < 0 ? -v : v
+                          );
                         }
                       }}
-                      className="no-spinner w-full pl-7 pr-12 py-2 font-mono text-sm font-semibold tabular-nums rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)] text-slate-900 dark:text-slate-50 focus:bg-white dark:focus:bg-[#0d111a] focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
+                      className="no-spinner w-full pl-8 pr-12 py-2 font-mono text-sm font-semibold tabular-nums rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-bg)] text-slate-900 dark:text-slate-50 focus:bg-white dark:focus:bg-[#0d111a] focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
                     />
                     <span className="absolute right-3 text-xs text-slate-400 pointer-events-none">
                       / mo
@@ -1009,13 +1067,13 @@ export function PortfolioBuilder({
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
                     Rebalancing schedule
                   </label>
-                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
                     {REBALANCE_OPTIONS.map((opt) => (
                       <button
                         key={opt.value}
                         type="button"
                         onClick={() => onRebalanceChange(opt.value)}
-                        className={`py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                           rebalance === opt.value
                             ? "bg-white dark:bg-[#1e2638] text-slate-900 dark:text-slate-50 shadow-xs"
                             : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
@@ -1025,6 +1083,38 @@ export function PortfolioBuilder({
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {/* Inflation-Adjusted (Real Returns) Toggle */}
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
+                  <div>
+                    <div className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                      Inflation-adjusted (Real)
+                    </div>
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                      Deflates values by 2.8%/yr CPI
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={inflationAdjusted}
+                    aria-label="Toggle inflation-adjusted real returns"
+                    onClick={() =>
+                      onInflationAdjustedChange(!inflationAdjusted)
+                    }
+                    className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      inflationAdjusted
+                        ? "bg-blue-600"
+                        : "bg-slate-200 dark:bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                        inflationAdjusted ? "translate-x-5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
                 </div>
               </div>
             </motion.div>

@@ -17,6 +17,9 @@ import {
   CaretDown,
   CaretUp,
   ChartLineUp,
+  DownloadSimple,
+  Info,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import { BacktestResult, TimeRange } from "@/lib/quant/types";
 import { BENCHMARK_TICKERS } from "@/lib/symbols";
@@ -49,6 +52,7 @@ const TIME_RANGES: Array<{ value: TimeRange; label: string }> = [
   { value: "3y", label: "3Y" },
   { value: "5y", label: "5Y" },
   { value: "10y", label: "10Y" },
+  { value: "max", label: "Max" },
 ];
 
 interface TooltipPayloadItem {
@@ -124,10 +128,43 @@ export function OverviewTab({
   onBenchmarkChange,
 }: OverviewTabProps) {
   const [chartView, setChartView] = useState<ChartView>("value");
+  const [useLogScale, setUseLogScale] = useState<boolean>(false);
   const [showBenchmark, setShowBenchmark] = useState(true);
   const [sortKey, setSortKey] = useState<BreakdownSortKey>("weightPct");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [showAllHoldings, setShowAllHoldings] = useState(false);
+
+  const handleExportCsv = () => {
+    if (!result) return;
+    const headers = [
+      "Date",
+      "Portfolio Value",
+      "Contributed",
+      "Portfolio Return %",
+      "Portfolio Drawdown %",
+      `${benchmarkSymbol} Value`,
+      `${benchmarkSymbol} Return %`,
+    ];
+    const rows = result.equityCurve.map((pt) => [
+      pt.date,
+      pt.value.toFixed(2),
+      pt.invested.toFixed(2),
+      pt.returnPct.toFixed(2),
+      pt.drawdownPct.toFixed(2),
+      pt.benchmarkValue !== undefined ? pt.benchmarkValue.toFixed(2) : "",
+      pt.benchmarkReturnPct !== undefined
+        ? pt.benchmarkReturnPct.toFixed(2)
+        : "",
+    ]);
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `portfoliolab-${range}-${result.metrics.startDate}-to-${result.metrics.endDate}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleSort = (key: BreakdownSortKey) => {
     if (sortKey === key) {
@@ -198,6 +235,15 @@ export function OverviewTab({
   const { metrics, equityCurve, assetBreakdown } = result;
   const isPositive = metrics.totalGainDollars >= 0;
   const hasDca = metrics.monthlyContribution > 0;
+  const isWithdrawing = metrics.monthlyContribution < 0;
+  const canUseLog =
+    chartView === "value" &&
+    equityCurve.every(
+      (pt) =>
+        pt.value > 0 &&
+        (!showBenchmark || pt.benchmarkValue === undefined || pt.benchmarkValue > 0)
+    );
+  const effectiveLog = useLogScale && canUseLog;
   const benchmarkDelta =
     metrics.benchmarkTotalReturnPct !== undefined
       ? metrics.totalReturnPct - metrics.benchmarkTotalReturnPct
@@ -210,14 +256,39 @@ export function OverviewTab({
         {/* Hero Valuation & Summary KPIs */}
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
               <span>Portfolio value</span>
               {hasDca && (
                 <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
                   · {formatCurrency(metrics.totalInvested)} contributed
                 </span>
               )}
+              {isWithdrawing && (
+                <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400">
+                  · {formatCurrency(Math.abs(metrics.monthlyContribution))}/mo withdrawn
+                </span>
+              )}
+              {metrics.inflationAdjusted && (
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/45 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                  Real ({metrics.annualInflationPct}% CPI)
+                </span>
+              )}
+              {metrics.moneyWeightedReturnPct !== undefined && (
+                <span
+                  title="Money-weighted annualized return (IRR) accounting for cashflow timing"
+                  className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[var(--surface-subtle)] text-slate-600 dark:text-slate-300"
+                >
+                  IRR {formatPct(metrics.moneyWeightedReturnPct)}/yr
+                </span>
+              )}
             </div>
+
+            {metrics.depletedDate && (
+              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/45 border border-red-500/25 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                <WarningCircle size={13} weight="fill" />
+                Portfolio depleted on {metrics.depletedDate} under current withdrawal rate
+              </div>
+            )}
 
             <div className="mt-2 flex items-baseline gap-3 flex-wrap">
               <AnimatedNumber
@@ -325,7 +396,7 @@ export function OverviewTab({
         {/* Chart Controls Row */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-4 border-t border-[var(--border-subtle)]">
           {/* Timeframe Pills */}
-          <div className="grid grid-cols-5 sm:inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
+          <div className="grid grid-cols-6 sm:inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
             {TIME_RANGES.map((t) => (
               <button
                 key={t.value}
@@ -342,7 +413,7 @@ export function OverviewTab({
             ))}
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
             {/* Switchable Benchmark Pill */}
             <div
               className={`inline-flex items-center rounded-xl border transition-all shrink-0 ${
@@ -389,6 +460,24 @@ export function OverviewTab({
               </select>
             </div>
 
+            {/* Linear / Log Scale Toggle (Value view only) */}
+            {chartView === "value" && (
+              <button
+                type="button"
+                disabled={!canUseLog}
+                aria-pressed={effectiveLog}
+                onClick={() => setUseLogScale((v) => !v)}
+                title="Toggle logarithmic Y-axis scale for multi-year compounding"
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border transition-all disabled:opacity-40 cursor-pointer ${
+                  effectiveLog
+                    ? "border-blue-500/30 bg-blue-50/70 dark:bg-blue-950/35 text-blue-700 dark:text-blue-300"
+                    : "border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                {effectiveLog ? "Log" : "Linear"}
+              </button>
+            )}
+
             {/* Segmented Chart Mode */}
             <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-xs">
               {(
@@ -412,6 +501,18 @@ export function OverviewTab({
                 </button>
               ))}
             </div>
+
+            {/* One-click CSV Export */}
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              title="Export equity curve to CSV"
+              aria-label="Export equity curve to CSV"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)] transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <DownloadSimple size={14} weight="bold" />
+              <span className="hidden xl:inline">CSV</span>
+            </button>
           </div>
         </div>
 
@@ -453,6 +554,8 @@ export function OverviewTab({
               />
               <YAxis
                 width={62}
+                scale={effectiveLog ? "log" : "auto"}
+                domain={effectiveLog ? ["auto", "auto"] : undefined}
                 padding={{ top: 12, bottom: 12 }}
                 tick={{ fontSize: 11, fill: "#64748b" }}
                 axisLine={false}
@@ -563,9 +666,23 @@ export function OverviewTab({
               </span>
             )}
           </div>
-          <span className="font-mono text-[11px]">
-            {metrics.startDate} → {metrics.endDate}
-          </span>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <span>
+              {metrics.startDate} → {metrics.endDate}
+            </span>
+            {metrics.limitingSymbol && (
+              <span
+                title={`Common history starts on ${metrics.startDate} because ${metrics.limitingSymbol} has the shortest price history`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface-subtle)] text-slate-500 dark:text-slate-400 font-sans text-[10px] font-medium"
+              >
+                <Info size={11} />
+                Constrained by{" "}
+                <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+                  {metrics.limitingSymbol}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
