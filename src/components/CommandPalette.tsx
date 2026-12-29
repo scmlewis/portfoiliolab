@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   BookmarkSimple,
+  BookOpen,
   ChartBar,
   ChartLineUp,
   GitDiff,
@@ -40,6 +41,7 @@ interface CommandPaletteProps {
   onShare: () => void;
   onOpenSaved: () => void;
   onToggleTheme: () => void;
+  onOpenGuide?: () => void;
 }
 
 interface PaletteItem {
@@ -71,6 +73,7 @@ export function CommandPalette({
   onShare,
   onOpenSaved,
   onToggleTheme,
+  onOpenGuide,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [remoteTickers, setRemoteTickers] = useState<SearchOption[]>([]);
@@ -255,6 +258,28 @@ export function CommandPalette({
       }
     }
 
+    if (
+      onOpenGuide &&
+      (!q ||
+        "guide".includes(q) ||
+        "about".includes(q) ||
+        "tutorial".includes(q) ||
+        "help".includes(q) ||
+        "methodology".includes(q))
+    ) {
+      list.push({
+        id: "nav-guide",
+        group: "Navigate",
+        title: "Open Guide & Methodology",
+        subtitle: "Walkthrough, metric glossary, data sources, and math",
+        icon: <BookOpen size={14} weight="duotone" />,
+        onSelect: () => {
+          onClose();
+          onOpenGuide();
+        },
+      });
+    }
+
     // 4. Quick actions
     const actions: PaletteItem[] = [
       {
@@ -338,6 +363,7 @@ export function CommandPalette({
     onShare,
     onOpenSaved,
     onToggleTheme,
+    onOpenGuide,
     onClose,
   ]);
 

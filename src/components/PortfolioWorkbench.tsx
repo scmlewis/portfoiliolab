@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   BookmarkSimple,
+  BookOpen,
   ChartBar,
   ChartLineUp,
   CheckCircle,
@@ -72,6 +75,7 @@ function buildHoldingsFromPreset(presetId: string): Holding[] {
 }
 
 export function PortfolioWorkbench() {
+  const router = useRouter();
   const [holdings, setHoldings] = useState<Holding[]>(() =>
     buildHoldingsFromPreset("boglehead")
   );
@@ -919,6 +923,15 @@ export function PortfolioWorkbench() {
               )}
             </button>
 
+            <Link
+              href="/guide"
+              aria-label="Open Guide and Methodology"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <BookOpen size={15} weight="duotone" />
+              <span className="hidden sm:inline">Guide</span>
+            </Link>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -973,7 +986,13 @@ export function PortfolioWorkbench() {
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                       Drag allocation sliders on the left to compare against the
                       S&amp;P 500, find mathematically optimal weights, or
-                      project future outcomes — no account needed.
+                      project future outcomes — no account needed.{" "}
+                      <Link
+                        href="/guide"
+                        className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        Read the guide →
+                      </Link>
                     </p>
                   </div>
 
@@ -1425,6 +1444,7 @@ export function PortfolioWorkbench() {
           setIsSavedOpen(true);
         }}
         onToggleTheme={toggleTheme}
+        onOpenGuide={() => router.push("/guide")}
       />
 
       {/* Actionable Consumer Toast Feedback */}
