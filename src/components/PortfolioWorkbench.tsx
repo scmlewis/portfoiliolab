@@ -190,6 +190,19 @@ export function PortfolioWorkbench() {
           setActivePresetId(null);
           setActivePortfolioName("Shared Portfolio");
         }
+      } else {
+        const presetParam = params.get("preset");
+        if (presetParam) {
+          const matchedPreset = PORTFOLIO_PRESETS.find(
+            (p) => p.id === presetParam
+          );
+          if (matchedPreset) {
+            setHoldings(buildHoldingsFromPreset(matchedPreset.id));
+            setActivePresetId(matchedPreset.id);
+            setActivePortfolioName(matchedPreset.name);
+            setRebalance(matchedPreset.rebalance);
+          }
+        }
       }
       const cap = Number(params.get("cap"));
       if (Number.isFinite(cap) && cap >= 1000) setInitialCapital(cap);
@@ -839,13 +852,19 @@ export function PortfolioWorkbench() {
 
         <div className="max-w-[1400px] mx-auto h-15 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
-              <TrendUp size={17} weight="bold" />
-            </div>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <Link
+              href="/"
+              className="flex items-center gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-lg shrink-0"
+              aria-label="PortfolioLab Home"
+            >
+              <div className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
+                <TrendUp size={17} weight="bold" />
+              </div>
+              <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                 PortfolioLab
               </span>
+            </Link>
+            <div className="flex items-center gap-2.5 min-w-0">
               <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-slate-800" />
               <div className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
                 <span

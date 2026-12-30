@@ -230,11 +230,11 @@ export function GuidePage() {
 
           <div className="flex items-center gap-2">
             <Link
-              href="/"
+              href="/app"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <ArrowLeft size={14} weight="bold" />
-              <span>Back to Workbench</span>
+              <span>Open Workbench</span>
             </Link>
 
             <button

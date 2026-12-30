@@ -15,7 +15,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PortfolioLab — Visual Portfolio Builder & Backtester",
+  title: "PortfolioLab | Visual Portfolio Builder & Backtester",
   description:
     "Build, backtest, optimize, and stress-test investment portfolios with live market data, Monte Carlo projections, and instant allocation sliders.",
 };
