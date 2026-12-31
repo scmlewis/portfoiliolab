@@ -41,15 +41,15 @@ export function LandingNav() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-white/80 dark:bg-[#090c12]/80 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="max-w-7xl w-full mx-auto h-14 sm:h-16 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
         <Link
           href="/"
-          className="flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-lg shrink-0"
+          className="flex items-center gap-2 sm:gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-lg min-w-0 shrink"
         >
-          <div className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
-            <TrendUp size={17} weight="bold" />
+          <div className="w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-[10px] bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
+            <TrendUp size={16} weight="bold" />
           </div>
-          <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+          <span className="text-sm sm:text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
             PortfolioLab
           </span>
         </Link>
@@ -69,26 +69,27 @@ export function LandingNav() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
           >
             {isDark ? (
-              <Sun size={17} weight="duotone" />
+              <Sun size={16} weight="duotone" />
             ) : (
-              <Moon size={17} weight="duotone" />
+              <Moon size={16} weight="duotone" />
             )}
           </button>
 
           <Link
             href="/app"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-all active:scale-[0.98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-all active:scale-[0.98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
           >
-            <span>Open Workbench</span>
-            <ArrowRight size={15} weight="bold" />
+            <span className="sm:hidden">Launch</span>
+            <span className="hidden sm:inline">Open Workbench</span>
+            <ArrowRight size={14} weight="bold" />
           </Link>
 
           <button
@@ -96,9 +97,9 @@ export function LandingNav() {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
-            className="md:hidden w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            className="md:hidden w-8 h-8 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
           >
-            {mobileOpen ? <X size={18} weight="bold" /> : <List size={18} weight="bold" />}
+            {mobileOpen ? <X size={17} weight="bold" /> : <List size={17} weight="bold" />}
           </button>
         </div>
       </div>

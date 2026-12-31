@@ -61,7 +61,7 @@ const REBALANCE_LABELS: Record<string, string> = {
 
 export function LandingPage() {
   return (
-    <div className="min-h-[100dvh] flex flex-col app-canvas">
+    <div className="min-h-[100dvh] w-full overflow-x-clip flex flex-col app-canvas">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3.5 focus:py-2 focus:rounded-xl focus:bg-blue-600 focus:text-white focus:text-xs focus:font-semibold"

@@ -205,11 +205,11 @@ export function GuidePage() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col app-canvas">
+    <div className="min-h-[100dvh] w-full overflow-x-clip flex flex-col app-canvas">
       {/* Top Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-white/80 dark:bg-[#090c12]/80 backdrop-blur-xl">
-        <div className="max-w-[1080px] mx-auto h-15 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-[1080px] w-full mx-auto h-14 sm:h-15 px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Link
               href="/"
               className="flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-lg"
@@ -228,13 +228,14 @@ export function GuidePage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               href="/app"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-all active:scale-[0.98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <ArrowLeft size={14} weight="bold" />
-              <span>Open Workbench</span>
+              <span className="sm:hidden">Workbench</span>
+              <span className="hidden sm:inline">Open Workbench</span>
             </Link>
 
             <button
@@ -243,7 +244,7 @@ export function GuidePage() {
               aria-label={
                 isDark ? "Switch to light mode" : "Switch to dark mode"
               }
-              className="w-8.5 h-8.5 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               {isDark ? (
                 <Sun size={16} weight="duotone" />

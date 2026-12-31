@@ -832,7 +832,7 @@ export function PortfolioWorkbench() {
   ];
 
   return (
-    <div className="min-h-[100dvh] flex flex-col app-canvas">
+    <div className="min-h-[100dvh] w-full overflow-x-clip flex flex-col app-canvas">
       {/* Skip link for keyboard accessibility */}
       <a
         href="#main-content"
@@ -850,23 +850,23 @@ export function PortfolioWorkbench() {
           )}
         </div>
 
-        <div className="max-w-[1400px] mx-auto h-15 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-[1400px] w-full mx-auto h-14 sm:h-15 px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Link
               href="/"
-              className="flex items-center gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-lg shrink-0"
+              className="flex items-center gap-2 sm:gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-lg shrink-0"
               aria-label="PortfolioLab Home"
             >
-              <div className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
-                <TrendUp size={17} weight="bold" />
+              <div className="w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-[10px] bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
+                <TrendUp size={16} weight="bold" />
               </div>
-              <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+              <span className="text-sm sm:text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
                 PortfolioLab
               </span>
             </Link>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-slate-800" />
-              <div className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
+            <div className="hidden sm:flex items-center gap-2.5 min-w-0">
+              <span className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
+              <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
                 <span
                   className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                     isLoadingData
@@ -887,14 +887,14 @@ export function PortfolioWorkbench() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsCommandOpen(true)}
               aria-label="Open quick command palette"
-              className="sm:hidden w-8.5 h-8.5 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="sm:hidden w-8 h-8 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              <MagnifyingGlass size={16} />
+              <MagnifyingGlass size={15} />
             </button>
 
             <button
@@ -915,7 +915,7 @@ export function PortfolioWorkbench() {
               onClick={handleSharePortfolio}
               disabled={holdings.length === 0}
               aria-label="Copy shareable portfolio link"
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] disabled:opacity-40 transition-all active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="w-8 h-8 sm:w-auto sm:h-auto inline-flex items-center justify-center gap-1.5 sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] disabled:opacity-40 transition-all active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <ShareNetwork size={15} weight="duotone" />
               <span className="hidden sm:inline">Share</span>
@@ -931,12 +931,13 @@ export function PortfolioWorkbench() {
                 );
                 setIsSavedOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              aria-label="Saved portfolios"
+              className="relative w-8 h-8 sm:w-auto sm:h-auto inline-flex items-center justify-center gap-1.5 sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <BookmarkSimple size={15} weight="duotone" />
-              <span>Saved</span>
+              <span className="hidden sm:inline">Saved</span>
               {savedPortfolios.length > 0 && (
-                <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300 shadow-2xs">
+                <span className="absolute -top-1 -right-1 sm:static sm:ml-0.5 min-w-[16px] h-4 px-1 sm:px-1.5 sm:py-0.5 rounded-full sm:rounded-md bg-blue-600 sm:bg-white dark:sm:bg-slate-800 font-mono text-[9px] sm:text-[10px] font-bold sm:font-semibold text-white sm:text-slate-600 dark:sm:text-slate-300 flex items-center justify-center shadow-2xs">
                   {savedPortfolios.length}
                 </span>
               )}
@@ -945,10 +946,10 @@ export function PortfolioWorkbench() {
             <Link
               href="/guide"
               aria-label="Open Guide and Methodology"
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <BookOpen size={15} weight="duotone" />
-              <span className="hidden sm:inline">Guide</span>
+              <span>Guide</span>
             </Link>
 
             <button
@@ -957,7 +958,7 @@ export function PortfolioWorkbench() {
               aria-label={
                 isDark ? "Switch to light mode" : "Switch to dark mode"
               }
-              className="w-8.5 h-8.5 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-200 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] border border-transparent hover:border-[var(--border-subtle)] transition-all active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               {isDark ? <Sun size={16} weight="duotone" /> : <Moon size={16} weight="duotone" />}
             </button>
